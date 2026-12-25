@@ -12,6 +12,7 @@ coroutines = "1.9.0"
 camerax = "1.4.0"
 filament = "1.56.0"
 sceneview = "2.2.1"
+onnxruntimeQnn = "1.21.1"
 junit = "4.13.2"
 coroutinesTest = "1.9.0"
 
@@ -39,6 +40,7 @@ filament-android = { group = "com.google.android.filament", name = "filament-and
 filament-utils = { group = "com.google.android.filament", name = "filament-utils-android", version.ref = "filament" }
 filament-gltfio = { group = "com.google.android.filament", name = "gltfio-android", version.ref = "filament" }
 sceneview = { group = "io.github.sceneview", name = "sceneview", version.ref = "sceneview" }
+onnxruntime-android-qnn = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android-qnn", version.ref = "onnxruntimeQnn" }
 
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }

@@ -36,7 +36,7 @@ class SystemStateOrchestratorTest {
     }
 
     @Test
-    fun `transition to INTERACT strictly clamps AR target FPS to 15..20 across all thermal tiers`() = runTest {
+    fun `transition to INTERACT strictly clamps AR target FPS to 15__20 across all thermal tiers`() = runTest {
         val pipeline = FakeHardwarePipeline()
         val thermal = FakeThermalAdaptiveController(initialTempCelsius = 34.0f)
         val orchestrator = SystemStateOrchestrator(pipeline, thermal)

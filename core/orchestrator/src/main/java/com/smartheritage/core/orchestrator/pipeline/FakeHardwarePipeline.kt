@@ -80,6 +80,7 @@ class FakeHardwarePipeline @Inject constructor() : HardwarePipeline {
                 ActiveBackend.HEXAGON_NPU_HTP -> 48
                 ActiveBackend.ADRENO_VULKAN_GPU -> lodVramMb(current.activeLod)
                 ActiveBackend.HYBRID_NPU_CPU_SLM -> lodVramMb(current.activeLod) / 2
+                ActiveBackend.CPU_FALLBACK -> 0
             }
             current.copy(
                 activeBackend = backend,

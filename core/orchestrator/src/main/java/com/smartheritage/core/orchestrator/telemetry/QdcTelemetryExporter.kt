@@ -72,13 +72,17 @@ class QdcTelemetryExporter @Inject constructor(
     internal fun formatLogcatLine(t: SystemTelemetry): String {
         return String.format(
             Locale.US,
-            "[QVIC_METRIC] state=%s backend=\"%s\" vision_ms=%.1f depth_fps=%d georag_ms=%.2f ram_mb=%d vram_mb=%d ar_fps=%d/%d thermal=%s temp_c=%.1f lod=%s snapshot_ar=%s",
+            "[QVIC_METRIC] state=%s backend=\"%s\" vision_ms=%.2f depth_ms=%.2f depth_fps=%d georag_ms=%.2f ram_mb=%d(native=%d,jvm=%d,warn=%s) vram_mb=%d ar_fps=%d/%d thermal=%s temp_c=%.1f lod=%s snapshot_ar=%s",
             t.state.name,
-            t.activeBackend.displayName,
+            t.runtimeBackendLabel,
             t.visionLatencyMs,
+            t.depthLatencyMs,
             t.depthFps,
             t.geoRagLatencyMs,
             t.ramMb,
+            t.nativeHeapMb,
+            t.jvmHeapMb,
+            t.ramWarningActive,
             t.vramMb,
             t.actualFps,
             t.targetArFps,
@@ -97,11 +101,16 @@ class QdcTelemetryExporter @Inject constructor(
         val sample = JSONObject().apply {
             put("timestamp_ms", System.currentTimeMillis())
             put("state", t.state.name)
-            put("backend", t.activeBackend.displayName)
+            put("backend", t.runtimeBackendLabel)
             put("vision_ms", t.visionLatencyMs)
+            put("depth_ms", t.depthLatencyMs)
             put("depth_fps", t.depthFps)
             put("georag_ms", t.geoRagLatencyMs)
             put("ram_mb", t.ramMb)
+            put("native_heap_mb", t.nativeHeapMb)
+            put("jvm_heap_mb", t.jvmHeapMb)
+            put("ram_warning_over_2500mb", t.ramWarningActive)
+            put("cache_purge_count", t.cachePurgeCount)
             put("vram_mb", t.vramMb)
             put("ar_fps", t.actualFps)
             put("target_ar_fps", t.targetArFps)

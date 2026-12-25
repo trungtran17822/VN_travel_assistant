@@ -306,20 +306,62 @@ fun SmartHeritageScreen(
                 ) {
                     Text(
                         text = if (state.language == AppLanguage.VI) {
-                            "Trợ lý Giọng nói Offline (SLM + TTS)"
+                            "Trợ lý Song ngữ Offline (${state.voiceGuideState.activeTtsEngine})"
                         } else {
-                            "Offline Voice Q&A (On-Device SLM + TTS)"
+                            "Bilingual Voice Guide (${state.voiceGuideState.activeTtsEngine})"
                         },
                         color = HeritageMint,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = "AR ${state.telemetry.targetArFps} FPS",
                         color = HeritageGold,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val dspTag = buildString {
+                        append(if (state.voiceGuideState.noiseSuppressorActive) "NS:ON" else "NS:READY")
+                        append(" • ")
+                        append(if (state.voiceGuideState.aecActive) "AEC:ON" else "AEC:READY")
+                    }
+                    Text(
+                        text = "$dspTag • ${state.voiceGuideState.activeLlmBackend}",
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (state.voiceGuideState.isRecording) Color(0xFFDC2626) else HeritageMint)
+                            .clickable { viewModel.toggleMicCaptureInsideInteract() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = if (state.voiceGuideState.isRecording) {
+                                if (state.language == AppLanguage.VI) "Dừng & Trả lời" else "Stop & Answer"
+                            } else {
+                                if (state.language == AppLanguage.VI) "Ghi âm hỏi" else "Speak Now"
+                            },
+                            color = if (state.voiceGuideState.isRecording) Color.White else HeritageForest,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -388,6 +430,9 @@ fun SmartHeritageScreen(
                         selectedEra = state.selectedEra,
                         language = state.language,
                         onEraSelected = viewModel::selectEra,
+                        autoNarrationEnabled = state.voiceGuideState.isAutoNarrationEnabled,
+                        isSpeaking = state.voiceGuideState.isSpeaking,
+                        onToggleAutoNarration = viewModel::toggleAutoTimelineNarration,
                     )
                     Spacer(Modifier.height(10.dp))
                 }

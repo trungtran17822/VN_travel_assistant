@@ -107,10 +107,16 @@ fun QvicTelemetryHud(
         Spacer(Modifier.height(6.dp))
 
         MetricRow("State", telemetry.state.name, HudAccent)
-        MetricRow("Active Backend", telemetry.activeBackend.displayName, Color.White)
+        MetricRow("Active Backend", telemetry.runtimeBackendLabel, Color.White)
         MetricRow(
-            "Vision Latency",
-            String.format(Locale.US, "%.1f ms (Rel#%d)", telemetry.visionLatencyMs, telemetry.visionBufferReleaseCount),
+            "Vision / Depth ms",
+            String.format(
+                Locale.US,
+                "V:%.2f ms (Rel#%d) | D:%.1f ms",
+                telemetry.visionLatencyMs,
+                telemetry.visionBufferReleaseCount,
+                telemetry.depthLatencyMs,
+            ),
             Color.White,
         )
         MetricRow(
@@ -124,9 +130,13 @@ fun QvicTelemetryHud(
             Color.White,
         )
         MetricRow(
-            "RAM / VRAM",
-            "${telemetry.ramMb} MB RAM  |  ${telemetry.vramMb} MB VRAM",
-            Color.White,
+            "RAM (Real) / VRAM",
+            buildString {
+                append("${telemetry.ramMb} MB (N:${telemetry.nativeHeapMb}+J:${telemetry.jvmHeapMb}) | V:${telemetry.vramMb} MB")
+                if (telemetry.ramWarningActive) append(" ⚠>2.5GB")
+                if (telemetry.cachePurgeCount > 0) append(" P#${telemetry.cachePurgeCount}")
+            },
+            if (telemetry.ramWarningActive) HudHot else Color.White,
         )
         MetricRow(
             "Thermal Tier",

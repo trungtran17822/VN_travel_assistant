@@ -8,6 +8,7 @@ import com.smartheritage.core.citypack.model.OfflineFaq
 import com.smartheritage.core.citypack.model.TimelineEntry
 import com.smartheritage.core.citypack.model.TimelineEra
 import com.smartheritage.core.citypack.model.VerifiedMerchant
+import com.smartheritage.core.citypack.model.VisionIndexTable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +41,7 @@ class CityPackRepository @Inject constructor(
     private var cachedMerchants: List<VerifiedMerchant> = emptyList()
     private var cachedFaqs: List<OfflineFaq> = emptyList()
     private var cachedGeoVectors: GeoVectorTable = GeoVectorTable(64, emptyList(), FloatArray(0))
+    private var cachedVisionIndex: VisionIndexTable = VisionIndexTable(64, emptyList(), FloatArray(0))
 
     suspend fun initialize(): Unit = initMutex.withLock {
         if (initialized) return
@@ -55,6 +57,10 @@ class CityPackRepository @Inject constructor(
             if (geoVecFile.exists()) {
                 cachedGeoVectors = parseGeoVectors(geoVecFile)
             }
+            val visionIdxFile = File(dir, "vision_index.bin")
+            if (visionIdxFile.exists()) {
+                cachedVisionIndex = parseVisionIndex(visionIdxFile)
+            }
         }
         initialized = true
     }
@@ -67,6 +73,21 @@ class CityPackRepository @Inject constructor(
     fun getMerchants(): List<VerifiedMerchant> = cachedMerchants
 
     fun getGeoVectorTable(): GeoVectorTable = cachedGeoVectors
+
+    fun getVisionIndexTable(): VisionIndexTable = cachedVisionIndex
+
+    fun resolveAudioCacheFile(monumentId: String, eraCode: String, languageCode: String): File? {
+        val dir = packDir ?: extractor.packDirectory
+        val audioDir = File(dir, "audio_cache")
+        val lang = languageCode.lowercase()
+        val era = eraCode.lowercase()
+        val candidates = listOf(
+            File(audioDir, "${monumentId}_${era}_${lang}.ogg"),
+            File(audioDir, "${monumentId}_${era}_${lang}.mp3"),
+            File(audioDir, "${monumentId}_${era}_${lang}.wav"),
+        )
+        return candidates.firstOrNull { it.exists() && it.length() > 0 }
+    }
 
     fun getFaqsForMonument(monumentId: String?): List<OfflineFaq> {
         if (monumentId == null) return cachedFaqs
@@ -238,6 +259,33 @@ class CityPackRepository @Inject constructor(
                 }
             }
             return GeoVectorTable(dim = dim, merchantIds = ids, vectors = vectors)
+        }
+
+        fun parseVisionIndex(file: File): VisionIndexTable {
+            val bytes = file.readBytes()
+            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val magic = ByteArray(4)
+            bb.get(magic)
+            val magicStr = String(magic, Charsets.US_ASCII)
+            require(magicStr == "SHVI") { "Invalid vision_index.bin magic: $magicStr" }
+            val version = bb.int
+            require(version == 1) { "Unsupported vision_index.bin version: $version" }
+            val count = bb.int
+            val dim = bb.int
+
+            val ids = ArrayList<String>(count)
+            val descriptors = FloatArray(count * dim)
+            for (row in 0 until count) {
+                val idLen = bb.short.toInt() and 0xFFFF
+                val idBytes = ByteArray(idLen)
+                bb.get(idBytes)
+                ids.add(String(idBytes, Charsets.UTF_8))
+                val base = row * dim
+                for (c in 0 until dim) {
+                    descriptors[base + c] = bb.float
+                }
+            }
+            return VisionIndexTable(dim = dim, monumentIds = ids, descriptors = descriptors)
         }
     }
 }

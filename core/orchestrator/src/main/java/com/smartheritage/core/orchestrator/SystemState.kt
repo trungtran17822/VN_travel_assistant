@@ -17,7 +17,8 @@ enum class SystemState {
 
 enum class ActiveBackend(val displayName: String) {
     STANDBY("Standby (Low Power)"),
-    HEXAGON_NPU_HTP("Hexagon NPU (QNN HTP)"),
+    HEXAGON_NPU_HTP("Hexagon NPU (HTP)"),
+    CPU_FALLBACK("CPU Fallback"),
     ADRENO_VULKAN_GPU("Adreno GPU (Filament Vulkan)"),
     HYBRID_NPU_CPU_SLM("Hybrid NPU + Kryo CPU (SLM/TTS)"),
 }
@@ -25,12 +26,18 @@ enum class ActiveBackend(val displayName: String) {
 data class SystemTelemetry(
     val state: SystemState = SystemState.IDLE,
     val activeBackend: ActiveBackend = ActiveBackend.STANDBY,
+    val runtimeBackendLabel: String = "Standby (Low Power)",
     val visionLatencyMs: Double = 0.0,
+    val depthLatencyMs: Double = 0.0,
     val geoRagLatencyMs: Double = 0.0,
     val actualFps: Int = 30,
     val targetArFps: Int = 30,
     val depthFps: Int = 0,
-    val ramMb: Int = 285,
+    val ramMb: Int = 0,
+    val nativeHeapMb: Int = 0,
+    val jvmHeapMb: Int = 0,
+    val ramWarningActive: Boolean = false,
+    val cachePurgeCount: Int = 0,
     val vramMb: Int = 0,
     val thermalTier: ThermalTier = ThermalTier.COOL,
     val temperatureCelsius: Float = 34.5f,

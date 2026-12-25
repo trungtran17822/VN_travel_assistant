@@ -34,8 +34,10 @@ dependencies {
     api(project(":core:orchestrator"))
     api(project(":core:citypack"))
     api(project(":core:input_source"))
+    api(project(":core:ai_runtime"))
     api(project(":feature:georag"))
     api(project(":feature:timelens_ar"))
+    api(project(":feature:voice_guide"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

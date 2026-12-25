@@ -25,6 +25,9 @@ android {
 
 dependencies {
     api(project(":core:thermal"))
+    api(project(":core:ai_runtime"))
+    api(project(":core:input_source"))
+    api(project(":feature:timelens_ar"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)

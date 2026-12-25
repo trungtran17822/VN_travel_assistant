@@ -45,18 +45,57 @@ private val HeritageGold = Color(0xFFD8B36A)
 
 /**
  * 4-milestone Timeline Slider (1880, 1925, 1975, Hiện tại / Present), shown during EXPLORE state.
+ * Connected to [com.smartheritage.feature.voiceguide.BilingualVoiceGuide] for automatic VI/EN narration.
  */
 @Composable
 fun TimelineSlider(
     selectedEra: TimelineEra,
     language: AppLanguage,
     onEraSelected: (TimelineEra) -> Unit,
+    autoNarrationEnabled: Boolean = true,
+    isSpeaking: Boolean = false,
+    onToggleAutoNarration: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val eras = TimelineEra.entries
     val selectedIndex = eras.indexOf(selectedEra).coerceAtLeast(0)
 
     Column(modifier = modifier.fillMaxWidth()) {
+        if (onToggleAutoNarration != null) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
+            ) {
+                Text(
+                    text = if (language == AppLanguage.VI) {
+                        if (isSpeaking) "Đang thuyết minh mốc ${selectedEra.labelVi}..." else "Dòng thời gian di sản"
+                    } else {
+                        if (isSpeaking) "Narrating ${selectedEra.labelEn}..." else "Heritage Timeline"
+                    },
+                    color = if (isSpeaking) HeritageMint else Color.White.copy(alpha = 0.78f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = if (autoNarrationEnabled) {
+                        if (language == AppLanguage.VI) "Thuyết minh: BẬT" else "Voice Guide: ON"
+                    } else {
+                        if (language == AppLanguage.VI) "Thuyết minh: TẮT" else "Voice Guide: OFF"
+                    },
+                    color = if (autoNarrationEnabled) HeritageMint else Color.White.copy(alpha = 0.55f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .clickable { onToggleAutoNarration() }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
         Slider(
             value = selectedIndex.toFloat(),
             onValueChange = { raw ->

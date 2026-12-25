@@ -139,8 +139,9 @@ fun FullScreenCameraFeed(
                                             idx += step
                                         }
                                     }
+                                    val frameBitmap = runCatching { imageProxy.toBitmap() }.getOrNull()
                                     liveHardwareSource.submitLiveCameraFrame(
-                                        bitmap = null,
+                                        bitmap = frameBitmap,
                                         width = imageProxy.width,
                                         height = imageProxy.height,
                                         luminanceHash = hash,

@@ -42,7 +42,7 @@ android {
 
     androidResources {
         // Keep binary citypack assets, GLB models & compiled QNN/ONNX models uncompressed for mmap
-        noCompress += listOf("glb", "bin", "db", "onnx", "dlc", "data")
+        noCompress += listOf("onnx", "data", "glb", "db", "bin", "dlc")
     }
 
     compileOptions {
@@ -55,6 +55,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -66,8 +69,10 @@ dependencies {
     implementation(project(":core:orchestrator"))
     implementation(project(":core:citypack"))
     implementation(project(":core:input_source"))
+    implementation(project(":core:ai_runtime"))
     implementation(project(":feature:georag"))
     implementation(project(":feature:timelens_ar"))
+    implementation(project(":feature:voice_guide"))
     implementation(project(":feature:camera_ar"))
 
     implementation(libs.androidx.core.ktx)

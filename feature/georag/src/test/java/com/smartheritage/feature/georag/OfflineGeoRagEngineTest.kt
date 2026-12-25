@@ -107,6 +107,20 @@ class OfflineGeoRagEngineTest {
         }
         val table = GeoVectorTable(dim = dim, merchantIds = merchants.map { it.id }, vectors = flat)
 
+        repeat(2) { OfflineGeoRagEngine.executeQuery(
+            request = GeoRagQuery(
+                userLatitude = 21.0278,
+                userLongitude = 105.8523,
+                queryText = "cà phê trứng",
+                maxRadiusMeters = 800.0,
+                currentMinuteOfDay = 10 * 60, // 10:00 AM -> m4_closed excluded
+                onlyOpenNow = true,
+                topK = 5,
+                language = AppLanguage.VI,
+            ),
+            merchants = merchants,
+            vectorTable = table,
+        ) }
         val result = OfflineGeoRagEngine.executeQuery(
             request = GeoRagQuery(
                 userLatitude = 21.0278,

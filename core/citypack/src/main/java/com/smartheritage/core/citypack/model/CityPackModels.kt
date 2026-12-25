@@ -135,3 +135,11 @@ data class GeoVectorTable(
 ) {
     val count: Int get() = merchantIds.size
 }
+
+data class VisionIndexTable(
+    val dim: Int,
+    val monumentIds: List<String>,
+    val descriptors: FloatArray, // Contiguous row-major [count * dim] L2-normalized monument descriptors
+) {
+    val count: Int get() = monumentIds.size
+}
