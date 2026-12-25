@@ -1,0 +1,66 @@
+{
+  "pack_id": "city_pack_hanoi_v1",
+  "version": "1.0.0",
+  "city": "Hanoi",
+  "offline_only": true,
+  "monument_count": 3,
+  "merchant_count": 12,
+  "vector_dim": 64,
+  "lod_triangles": {
+    "kinh_thien_high.glb": 1080,
+    "kinh_thien_med.glb": 396,
+    "kinh_thien_low.glb": 200,
+    "bo_dong_high.glb": 552,
+    "bo_dong_med.glb": 320,
+    "bo_dong_low.glb": 144
+  },
+  "total_size_bytes": 237052,
+  "max_budget_bytes": 157286400,
+  "files": [
+    {
+      "path": "geo_vectors.bin",
+      "size_bytes": 3345,
+      "sha256": "f7ad89283b042c1542ec17551192a3cf910b60e2bc6213024584cb9dc0620d43"
+    },
+    {
+      "path": "knowledge.db",
+      "size_bytes": 65536,
+      "sha256": "bad2dd3cd928771a9e43cf3b4052f630f6cdfbc44f8f0cbee8d9e4a5cf16b6da"
+    },
+    {
+      "path": "models_3d/bo_dong_high.glb",
+      "size_bytes": 34084,
+      "sha256": "3257d8cb7337fa35bfb1aa7edb8af271cb157ba71a7bb2649652441e9341ebc0"
+    },
+    {
+      "path": "models_3d/bo_dong_low.glb",
+      "size_bytes": 9604,
+      "sha256": "ba0d8fac765fd425b9559b8909eacedad6b1eca66693cf949af7fd478d590b11"
+    },
+    {
+      "path": "models_3d/bo_dong_med.glb",
+      "size_bytes": 20168,
+      "sha256": "afc4265e2ec04ec34f611c13fa39ee10e1f702919aff91892cff026b164c4185"
+    },
+    {
+      "path": "models_3d/kinh_thien_high.glb",
+      "size_bytes": 65784,
+      "sha256": "f9cd103c82bfbc5034df91034b8b87524def77e792e107ffba7ddfcdfa2ded68"
+    },
+    {
+      "path": "models_3d/kinh_thien_low.glb",
+      "size_bytes": 12972,
+      "sha256": "641bfc50a5383990cd580f251c0ffee609d6522e2cf5f852bcdda4187eaa6dc1"
+    },
+    {
+      "path": "models_3d/kinh_thien_med.glb",
+      "size_bytes": 24736,
+      "sha256": "51716f2c438d02cfecea413d937ef9c11cd870c3fe2044a2561e88fb520ccf31"
+    },
+    {
+      "path": "vision_index.bin",
+      "size_bytes": 823,
+      "sha256": "db7798631b76ead548581038fc4356882b81e43a12c2734d02574d17702d9bcb"
+    }
+  ]
+}

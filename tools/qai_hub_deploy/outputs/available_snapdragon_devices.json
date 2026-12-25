@@ -1,0 +1,376 @@
+{
+  "authenticated": true,
+  "token_source": "C:\\Users\\ADMIN\\.qai_hub\\client.ini",
+  "total_devices_online": 78,
+  "recommended_flagship": "Samsung Galaxy S24 (Family)",
+  "recommended_midrange": "Google Pixel 3a",
+  "flagship_8_gen3_or_elite": [
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S24 (Family)",
+      "os": "14",
+      "chipset": "qualcomm-snapdragon-8gen3",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8gen3",
+        "chipset:sm8650",
+        "hexagon:v75",
+        "soc-model:57",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S24",
+      "os": "14",
+      "chipset": "qualcomm-snapdragon-8gen3",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8gen3",
+        "chipset:sm8650",
+        "hexagon:v75",
+        "soc-model:57",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S24 Ultra",
+      "os": "14",
+      "chipset": "qualcomm-snapdragon-8gen3",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8gen3",
+        "chipset:sm8650",
+        "hexagon:v75",
+        "soc-model:57",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S24+",
+      "os": "14",
+      "chipset": "qualcomm-snapdragon-8gen3",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8gen3",
+        "chipset:sm8650",
+        "hexagon:v75",
+        "soc-model:57",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S25",
+      "os": "15",
+      "chipset": "qualcomm-snapdragon-8-elite-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-for-galaxy",
+        "chipset:sm8750-ac",
+        "hexagon:v79",
+        "soc-model:69",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S25 Ultra",
+      "os": "15",
+      "chipset": "qualcomm-snapdragon-8-elite-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-for-galaxy",
+        "chipset:sm8750-ac",
+        "hexagon:v79",
+        "soc-model:69",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S25+",
+      "os": "15",
+      "chipset": "qualcomm-snapdragon-8-elite-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-for-galaxy",
+        "chipset:sm8750-ac",
+        "hexagon:v79",
+        "soc-model:69",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S25 (Family)",
+      "os": "15",
+      "chipset": "qualcomm-snapdragon-8-elite-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-for-galaxy",
+        "chipset:sm8750-ac",
+        "hexagon:v79",
+        "soc-model:69",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S26",
+      "os": "16",
+      "chipset": "qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+        "chipset:sm8850-ad",
+        "hexagon:v81",
+        "soc-model:87",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S26 Ultra",
+      "os": "16",
+      "chipset": "qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+        "chipset:sm8850-ad",
+        "hexagon:v81",
+        "soc-model:87",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S26+",
+      "os": "16",
+      "chipset": "qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+        "chipset:sm8850-ad",
+        "hexagon:v81",
+        "soc-model:87",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Samsung Galaxy S26 (Family)",
+      "os": "16",
+      "chipset": "qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:samsung",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-gen5-for-galaxy",
+        "chipset:sm8850-ad",
+        "hexagon:v81",
+        "soc-model:87",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Snapdragon 8 Elite Gen 6 QRD",
+      "os": "17",
+      "chipset": "qualcomm-snapdragon-8-elite-gen6",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "vendor:qualcomm",
+        "abi:aarch64-android",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-gen6",
+        "chipset:sm8950",
+        "hexagon:v85",
+        "soc-model:113",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    },
+    {
+      "tier": "FLAGSHIP_8_GEN3_ELITE",
+      "name": "Snapdragon 8 Elite Extreme Gen 6 QRD",
+      "os": "17",
+      "chipset": "qualcomm-snapdragon-8-elite-extreme-gen6",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "vendor:qualcomm",
+        "abi:aarch64-android",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-8-elite-extreme-gen6",
+        "chipset:sm8975",
+        "hexagon:v85",
+        "soc-model:103",
+        "num-htp-cores:1",
+        "htp-supports-fp16:true",
+        "htp-supports-weight-sharing:true",
+        "framework:qnn"
+      ]
+    }
+  ],
+  "midrange_snapdragon": [
+    {
+      "tier": "MIDRANGE_SNAPDRAGON",
+      "name": "Google Pixel 3a",
+      "os": "10",
+      "chipset": "qualcomm-snapdragon-670",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:google",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-670",
+        "chipset:sdm670",
+        "hexagon:v65",
+        "soc-model:6",
+        "num-htp-cores:1"
+      ]
+    },
+    {
+      "tier": "MIDRANGE_SNAPDRAGON",
+      "name": "Google Pixel 5",
+      "os": "11",
+      "chipset": "qualcomm-snapdragon-765g",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:google",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-765g",
+        "chipset:sm7250",
+        "hexagon:v66",
+        "soc-model:25",
+        "num-htp-cores:1"
+      ]
+    },
+    {
+      "tier": "MIDRANGE_SNAPDRAGON",
+      "name": "Google Pixel 3a XL",
+      "os": "12",
+      "chipset": "qualcomm-snapdragon-670",
+      "attributes": [
+        "os:android",
+        "framework:tflite",
+        "framework:onnx",
+        "abi:aarch64-android",
+        "vendor:google",
+        "format:phone",
+        "chipset:qualcomm-snapdragon-670",
+        "chipset:sdm670",
+        "hexagon:v65",
+        "soc-model:6",
+        "num-htp-cores:1"
+      ]
+    }
+  ]
+}

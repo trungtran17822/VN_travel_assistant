@@ -1,0 +1,3 @@
+# Populated automatically by tools/qai_hub_deploy/02_compile_profile_export.py:
+#   - vision_landmark_int8.onnx
+#   - depth_small_int8.onnx
