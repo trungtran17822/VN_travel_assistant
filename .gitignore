@@ -8,3 +8,5 @@ app/build/
 local.properties
 .idea/
 *.iml
+
+outputs/qdc_evidence_*/
