@@ -77,15 +77,24 @@ function Invoke-Adb {
         [switch]$AllowFailure
     )
     $fullArgs = @("-P", "$AdbPort") + $Arguments
-    $output = & adb @fullArgs 2>&1
-    $code = $LASTEXITCODE
+    $prevErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        # PowerShell 5.1 treats native stderr progress lines (adb push/pull/install) as terminating
+        # NativeCommandError when $ErrorActionPreference = "Stop". Temporarily lower inside this
+        # call and rely strictly on $LASTEXITCODE for real error detection.
+        $output = @(& adb @fullArgs 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevErrorAction
+    }
     if (-not $AllowFailure -and $code -ne 0) {
         $cmdPreview = "adb " + ($fullArgs -join " ")
         Write-FailAndExit "Command failed (exit $code): $cmdPreview`n$($output -join "`n")" $code
     }
     return [PSCustomObject]@{
         ExitCode = $code
-        Output   = ($output | ForEach-Object { $_.ToString() })
+        Output   = $output
     }
 }
 
@@ -368,7 +377,7 @@ try {
     }
 }
 
-$logLines = if (Test-Path $LocalLogcatPath) { (Get-Content $LocalLogcatPath).Count } else { 0 }
+$logLines = if (Test-Path $LocalLogcatPath) { @(Get-Content $LocalLogcatPath).Count } else { 0 }
 Write-Ok "Captured filtered logcat: $LocalLogcatPath ($logLines lines)"
 
 # ==============================================================================
@@ -395,7 +404,15 @@ Write-Ok "Pulled report -> $LocalReportPath"
 
 # Parse qdc_report.json and print concise executive verification table
 $reportJson = Get-Content -Raw -Encoding UTF8 $LocalReportPath | ConvertFrom-Json
-$samples = @($reportJson.samples)
+$samples = if (
+    $null -ne $reportJson -and
+    ($reportJson.PSObject.Properties.Name -contains "samples") -and
+    $null -ne $reportJson.samples
+) {
+    @($reportJson.samples)
+} else {
+    @()
+}
 
 if ($samples.Count -eq 0) {
     Write-WarnMsg "qdc_report.json contains 0 telemetry samples!"
@@ -403,16 +420,18 @@ if ($samples.Count -eq 0) {
 }
 
 $backendsObserved = @($samples | ForEach-Object { $_.backend } | Where-Object { $_ } | Select-Object -Unique)
-$npuDetected = ($backendsObserved | Where-Object { $_ -like "*Hexagon NPU (HTP)*" }).Count -gt 0
+$npuDetected = @($backendsObserved | Where-Object { $_ -like "*Hexagon NPU (HTP)*" -or $_ -like "*HTP*" }).Count -gt 0
+$npuSampleCount = @($samples | Where-Object { $_.backend -like "*Hexagon NPU (HTP)*" -or $_.backend -like "*HTP*" }).Count
+$cpuFallbackCount = @($samples | Where-Object { $_.backend -like "*CPU Fallback*" }).Count
 
 $visionSamples = @($samples | Where-Object { [double]$_.vision_ms -gt 0.0 } | ForEach-Object { [double]$_.vision_ms })
 $depthSamples  = @($samples | Where-Object { [double]$_.depth_ms -gt 0.0 } | ForEach-Object { [double]$_.depth_ms })
 $geoSamples    = @($samples | Where-Object { [double]$_.georag_ms -gt 0.0 } | ForEach-Object { [double]$_.georag_ms })
 $ramSamples    = @($samples | ForEach-Object { [int]$_.ram_mb })
-$nativeSamples = @($samples | Where-Object { $null -ne $_.native_heap_mb } | ForEach-Object { [int]$_.native_heap_mb })
-$jvmSamples    = @($samples | Where-Object { $null -ne $_.jvm_heap_mb } | ForEach-Object { [int]$_.jvm_heap_mb })
-$statesSeen    = @($samples | ForEach-Object { $_.state } | Select-Object -Unique)
-$thermalsSeen  = @($samples | ForEach-Object { $_.thermal_tier } | Select-Object -Unique)
+$nativeSamples = @($samples | Where-Object { ($_.PSObject.Properties.Name -contains "native_heap_mb") -and $null -ne $_.native_heap_mb } | ForEach-Object { [int]$_.native_heap_mb })
+$jvmSamples    = @($samples | Where-Object { ($_.PSObject.Properties.Name -contains "jvm_heap_mb") -and $null -ne $_.jvm_heap_mb } | ForEach-Object { [int]$_.jvm_heap_mb })
+$statesSeen    = @($samples | ForEach-Object { $_.state } | Where-Object { $_ } | Select-Object -Unique)
+$thermalsSeen  = @($samples | ForEach-Object { $_.thermal_tier } | Where-Object { $_ } | Select-Object -Unique)
 
 $visionAvg = if ($visionSamples.Count -gt 0) { [math]::Round(($visionSamples | Measure-Object -Average).Average, 2) } else { 0.0 }
 $visionMax = if ($visionSamples.Count -gt 0) { [math]::Round(($visionSamples | Measure-Object -Maximum).Maximum, 2) } else { 0.0 }
@@ -422,13 +441,21 @@ $geoAvg    = if ($geoSamples.Count -gt 0)    { [math]::Round(($geoSamples    | M
 $peakRamMb = if ($ramSamples.Count -gt 0)    { ($ramSamples | Measure-Object -Maximum).Maximum } else { 0 }
 $peakNativeMb = if ($nativeSamples.Count -gt 0) { ($nativeSamples | Measure-Object -Maximum).Maximum } else { 0 }
 $peakJvmMb    = if ($jvmSamples.Count -gt 0)    { ($jvmSamples | Measure-Object -Maximum).Maximum } else { 0 }
-$ramWarnHit = (@($samples | Where-Object { $_.ram_warning_over_2500mb -eq $true }).Count -gt 0)
+$ramWarnHit = @($samples | Where-Object { ($_.PSObject.Properties.Name -contains "ram_warning_over_2500mb") -and $_.ram_warning_over_2500mb -eq $true }).Count -gt 0
 
-$npuStatusLabel = if ($npuDetected) { "YES — Hexagon NPU (HTP) Active" } else { "NO — CPU Fallback / Standby only" }
+$npuStatusLabel = if ($npuDetected -and $cpuFallbackCount -gt 0) {
+    "YES (Partial) — Hexagon NPU (HTP): $npuSampleCount/$($samples.Count) samples; CPU Fallback: $cpuFallbackCount/$($samples.Count) samples"
+} elseif ($npuDetected) {
+    "YES — Hexagon NPU (HTP) Active ($npuSampleCount/$($samples.Count) samples)"
+} else {
+    "NO — CPU Fallback / Standby only"
+}
+
+$reportFeedName = if ($reportJson.PSObject.Properties.Name -contains "feed_name") { $reportJson.feed_name } else { $FeedName }
 
 $summaryRows = @(
     [PSCustomObject]@{ Metric = "Device (SoC / Model)"; Value = "$socModel / $productModel (Android $androidVer)" }
-    [PSCustomObject]@{ Metric = "Feed / Samples";       Value = "$($reportJson.feed_name) ($($samples.Count) samples @ 1 Hz)" }
+    [PSCustomObject]@{ Metric = "Feed / Samples";       Value = "$reportFeedName ($($samples.Count) samples @ 1 Hz)" }
     [PSCustomObject]@{ Metric = "Hexagon NPU (HTP)";    Value = $npuStatusLabel }
     [PSCustomObject]@{ Metric = "Observed Backends";    Value = ($backendsObserved -join ", ") }
     [PSCustomObject]@{ Metric = "Vision Latency (ms)";  Value = "Avg: $visionAvg ms | Max: $visionMax ms" }
@@ -466,3 +493,4 @@ Write-Host "  - $ReportFileName"
 Write-Host "  - qdc_logcat.txt"
 Write-Host "  - device_info.txt"
 Write-Host "  - qdc_summary.md"
+
