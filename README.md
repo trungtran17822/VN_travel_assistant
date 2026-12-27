@@ -4,17 +4,31 @@
 
 *Trợ lý du lịch di sản chạy AI 100% trực tiếp trên thiết bị (không cần Internet), tối ưu cho kiến trúc Snapdragon Hexagon NPU & Adreno GPU.*
 
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Android SDK](https://img.shields.io/badge/Android-API%2029%E2%80%9335-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
-[![ONNX Runtime QNN](https://img.shields.io/badge/ONNX%20Runtime%20QNN-1.21.1-005CED?logo=onnx&logoColor=white)](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html)
-[![Snapdragon 8 Gen 3](https://img.shields.io/badge/Snapdragon-8%20Gen%203%20(SM8650)-E31B23?logo=qualcomm&logoColor=white)](https://www.qualcomm.com/)
-[![Offline-First](https://img.shields.io/badge/Network-100%25%20Offline%20(No%20INTERNET%20Perm)-0A2920)](#100-offline-by-design)
+<p align="left">
+  <a href="https://kotlinlang.org/"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.0.21" /></a>
+  <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-API%2029%E2%80%9335-3DDC84?logo=android&logoColor=white" alt="Android API 29-35" /></a>
+  <a href="https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html"><img src="https://img.shields.io/badge/ONNX%20Runtime%20QNN-1.21.1-005CED?logo=onnx&logoColor=white" alt="ONNX Runtime QNN 1.21.1" /></a>
+  <a href="https://www.qualcomm.com/"><img src="https://img.shields.io/badge/Snapdragon-8%20Gen%203%20(SM8650)-E31B23?logo=qualcomm&logoColor=white" alt="Snapdragon 8 Gen 3 SM8650" /></a>
+  <a href="#100-offline-by-design"><img src="https://img.shields.io/badge/Network-100%25%20Offline%20(No%20INTERNET%20Perm)-0A2920" alt="100% Offline" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/qdc_explore_cool_hud.png" width="245" alt="SmartHeritageKit EXPLORE Mode on Snapdragon 8 Gen 3 (COOL, 60 fps, HIGH LOD)" />
+  &nbsp;&nbsp;
+  <img src="docs/images/qdc_thermal_warm.png" width="245" alt="SmartHeritageKit Thermal Adaptation (WARM, 30 fps, MED LOD)" />
+  &nbsp;&nbsp;
+  <img src="docs/images/qdc_thermal_hot_snapshot.png" width="245" alt="SmartHeritageKit Thermal Protection (HOT, SnapshotARMode, LOW LOD)" />
+</p>
+<p align="center">
+  <sub><i>Real screenshots captured on physical Qualcomm Snapdragon 8 Gen 3 (SM8650, Android 14) via Qualcomm Device Cloud — showing 3D Filament Điện Kính Thiên, live <code>QvicTelemetryHud</code>, 4-era <code>TimelineSlider</code>, <code>VI/EN</code> toggle, and 3-tier thermal adaptation (<code>COOL → WARM → HOT</code>).</i></sub>
+</p>
 
 ---
 
 ## Table of Contents
 
 - [Problem & Solution](#problem--solution)
+- [Visual Demo Gallery](#visual-demo-gallery)
 - [Key Features](#key-features)
 - [Architecture & On-Device Pipeline](#architecture--on-device-pipeline)
 - [Hardware Verification & Benchmarks](#hardware-verification--benchmarks)
@@ -35,6 +49,27 @@ Historic complexes and crowded cultural landmarks frequently suffer from **conge
 
 ### 100% Offline by Design
 `app/src/main/AndroidManifest.xml` explicitly removes both `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE` via `tools:node="remove"`, guaranteeing that neither application code nor transitive AAR dependencies can declare network access in the merged APK manifest.
+
+---
+
+## Visual Demo Gallery
+
+All screenshots below are real captures from a physical **Snapdragon 8 Gen 3 (`SM8650`)** Qualcomm Device Cloud session (plus the bundled QDC calibration feed):
+
+| 1. Sample Feed & QDC Replay (`IDLE -> SCAN`) | 2. Live `QvicTelemetryHud` Close-up (`SCAN -> EXPLORE`) |
+| :---: | :---: |
+| <img src="app/src/main/assets/qdc_samples/dien_kinh_thien.png" width="320" alt="Bundled QDC replay feed for Dien Kinh Thien" /> | <img src="docs/images/qdc_hud_closeup.png" width="320" alt="Close-up of QVIC Edge-AI Telemetry HUD on Snapdragon 8 Gen 3" /> |
+| **Deterministic QDC Input Source:** `QdcReplaySource` feeds bundled landmark frames (`dien_kinh_thien`, `thap_rua`, `bo_dong_ho_guom`) or local `.mp4` videos through the exact same Vision/Depth pipeline as CameraX. | **Hardware Proof Overlay:** Displays `100% OFFLINE` pill, `Rel#1` confirmation that Vision buffers were released on `SCAN -> EXPLORE`, `Geo-RAG 0.67 ms (<15ms)`, `60/60 fps \| Depth 8 fps`, and real Native+JVM RAM (`179 MB`). |
+
+| 3. 3D Filament AR & Timeline (`EXPLORE — COOL`) | 4. Thermal Control (`WARM -> HOT SnapshotARMode`) |
+| :---: | :---: |
+| <img src="docs/images/qdc_explore_cool_hud.png" width="240" alt="EXPLORE state with 3D Filament model and TimelineSlider" /> | <img src="docs/images/qdc_thermal_warm.png" width="175" alt="WARM thermal tier MED LOD 30fps" /> &nbsp; <img src="docs/images/qdc_thermal_hot_snapshot.png" width="175" alt="HOT thermal tier SnapshotARMode LOW LOD 20fps" /> |
+| **TimeLens 3D & Bilingual Dock:** Renders `kinh_thien_high.glb` on Filament (`60 fps`), with 4-era `TimelineSlider` (`1880 → 1925 → 1975 → Hiện tại`), instant `VI / EN` toggle, and quick actions (`Quét di tích`, `Radar Ăn-Chơi`, `Micro Hỏi đáp`). | **Autonomous Thermal Protection:** At `WARM` (`38–42°C`), switches to `_med.glb` (`30 fps`, Depth `3 fps`). At `HOT` (`>42°C`), activates red `SnapshotARMode`, drops to `_low.glb` (`20 fps`, Depth `0 fps`), and reclaims Native RAM (`146 MB → 83 MB`). |
+
+> **Planned Visual Additions (`docs/images/` — TODO after `UINT8` HTP fix):**
+> - `docs/images/qdc_htp_active.png` — HUD screenshot showing `Active Backend: Hexagon NPU (HTP)` across active Vision & Depth inference.
+> - `docs/images/demo_radar_georag.png` — **Radar Ăn-Chơi** bottom sheet displaying Top 3–5 offline verified local places.
+> - `docs/images/demo_voice_interact.png` — **Micro Hỏi đáp** (`INTERACT` state at `15–20 fps`) with bilingual VI/EN Q&A transcript.
 
 ---
 
@@ -69,45 +104,54 @@ Historic complexes and crowded cultural landmarks frequently suffer from **conge
 
 ```mermaid
 flowchart LR
-    subgraph Input["Input & Replay Layer (:core:input_source)"]
-        CAM["LiveHardwareSource (CameraX + IMU/GNSS)"]
-        QDC["QdcReplaySource (MP4/PNG Feed for QDC)"]
-        ROUTER["InputSourceRouter"]
+    classDef input fill:#1B4332,stroke:#52B788,stroke-width:2px,color:#FFFFFF
+    classDef control fill:#3D2C00,stroke:#F4A261,stroke-width:2px,color:#FFFFFF
+    classDef runtime fill:#0D3B66,stroke:#4EA8DE,stroke-width:2px,color:#FFFFFF
+    classDef data fill:#2B2D42,stroke:#8D99AE,stroke-width:2px,color:#FFFFFF
+    classDef ui fill:#143642,stroke:#6EE7B7,stroke-width:2px,color:#FFFFFF
+
+    subgraph IN["1. Input & Replay (:core:input_source)"]
+        CAM["LiveHardwareSource (CameraX + IMU/GNSS)"]:::input
+        QDC["QdcReplaySource (MP4/PNG QDC Feed)"]:::input
+        ROUTER["InputSourceRouter"]:::input
         CAM --> ROUTER
         QDC --> ROUTER
     end
 
-    subgraph Runtime["On-Device AI Runtime (:core:ai_runtime)"]
-        PRE["Bitmap Preprocess (Vision 224x224 / Depth 518x518)"]
-        ORT["OnnxQnnSessionManager (ORT QNN HTP / CPU Fallback)"]
-        VIS["VisionLandmarkRecognizer (vision_landmark_int8.onnx)"]
-        DEP["DepthEstimator (depth_small_int8.onnx)"]
-        MEM["RuntimeMemoryMonitor"]
+    subgraph CTRL["2. State Machine & Thermal (:core:orchestrator / :core:thermal)"]
+        ORCH["SystemStateOrchestrator (IDLE / SCAN / EXPLORE / INTERACT)"]:::control
+        THM["ThermalAdaptiveController (COOL / WARM / HOT)"]:::control
+        MEM["RuntimeMemoryMonitor (Native + JVM Heap)"]:::control
+        THM --> ORCH
+        MEM --> ORCH
+    end
+
+    subgraph AI["3. On-Device AI Runtime (:core:ai_runtime)"]
+        PRE["Preprocess (Vision 224x224 / Depth 518x518)"]:::runtime
+        VIS["VisionLandmarkRecognizer (vision_landmark_int8.onnx)"]:::runtime
+        DEP["DepthEstimator (depth_small_int8.onnx)"]:::runtime
+        ORT["OnnxQnnSessionManager (QNN HTP / Safe CPU Fallback)"]:::runtime
         ROUTER --> PRE
         PRE --> VIS
         PRE --> DEP
         VIS --> ORT
         DEP --> ORT
+        THM --> DEP
+        VIS --> ORCH
     end
 
-    subgraph Core["Orchestration, Data & Thermal"]
-        PACK["CityPackRepository (SQLite + 64-dim Vectors + GLB LOD)"]
-        RAG["OfflineGeoRagEngine (CPU Haversine + Cosine)"]
-        ORCH["SystemStateOrchestrator (IDLE / SCAN / EXPLORE / INTERACT)"]
-        THM["ThermalAdaptiveController (COOL / WARM / HOT)"]
+    subgraph DATA["4. Offline Knowledge & Geo-RAG (:core:citypack / :feature:georag)"]
+        PACK["CityPackRepository (SQLite + 64-dim Vectors + 3-LOD GLB)"]:::data
+        RAG["OfflineGeoRagEngine (CPU Haversine + Cosine < 1 ms)"]:::data
         PACK --> VIS
         PACK --> RAG
-        VIS --> ORCH
         RAG --> ORCH
-        THM --> ORCH
-        THM --> DEP
-        MEM --> ORCH
     end
 
-    subgraph Presentation["AR, Voice & Telemetry (:feature:*)"]
-        AR["FilamentArEngineController (Adreno Vulkan + DepthOcclusionRenderer)"]
-        VOICE["BilingualVoiceGuide (VI/EN AudioCache / ASR / LLM / TTS)"]
-        HUD["QvicTelemetryHud & QdcTelemetryExporter (1 Hz JSON/Logcat)"]
+    subgraph UI["5. Rendering, Voice & Telemetry (:feature:*)"]
+        AR["FilamentArEngineController (Adreno Vulkan + DepthOcclusion)"]:::ui
+        VOICE["BilingualVoiceGuide (VI/EN AudioCache / ASR / LLM / TTS)"]:::ui
+        HUD["QvicTelemetryHud & QdcTelemetryExporter (1 Hz JSON/Logcat)"]:::ui
         DEP --> AR
         ORCH --> AR
         ORCH --> VOICE
@@ -119,7 +163,18 @@ flowchart LR
 
 ## Hardware Verification & Benchmarks
 
-### 1. Real-Device Verification on Qualcomm Device Cloud (QDC — Snapdragon 8 Gen 3)
+### 1. Visual Budget Snapshot (`SM8650` Real QDC Run vs. Targets)
+
+```text
+Offline Geo-RAG Latency  [█░░░░░░░░░░░░░░░░░░░]   0.69 ms avg  (Target < 15.0 ms  -> PASS)
+Peak Process RAM         [██░░░░░░░░░░░░░░░░░░]  197 MB peak   (Warn  > 2,500 MB  -> PASS)
+Backend Samples (43 @1Hz)[█|█|██████████████████]  Standby 2.33% | HTP 2.33% | CPU Fallback 95.35%*
+Vision Latency           432.65 ms (QDC CPU Fallback*)  --->  0.36 ms target (AI Hub INT8 HTP)
+Depth Latency (Active)   791.39 ms (QDC CPU Fallback*)  ---> 99.17 ms target (AI Hub INT8 HTP)
+* Sessions loaded on Hexagon NPU (HTP); OrtSession.run() fell back to CPU due to float vs uint8 input dtype.
+```
+
+### 2. Real-Device Verification on Qualcomm Device Cloud (QDC — Snapdragon 8 Gen 3)
 
 Captured directly from a physical **Qualcomm Snapdragon 8 Gen 3 (`SM8650` / `pineapple`, Android 14)** QDC session using `tools/qdc_runner/deploy_and_run_qdc.ps1` (`feed_name=dien_kinh_thien`, 43 samples @ 1 Hz, `offline_only=true`, `qdc_mode=true`):
 
@@ -142,7 +197,7 @@ In the verified QDC logcat (`SM8650`):
 2. However, both quantized INT8 models expect **`tensor(uint8)`** input tensors while `VisionLandmarkRecognizer` and `DepthEstimator` currently supply `FloatBuffer` (`tensor(float)`), causing `OrtSession.run()` to return `ORT_INVALID_ARGUMENT: Unexpected input data type. Actual: (tensor(float)), expected: (tensor(uint8))`.
 3. The app safely caught these exceptions without crashing and executed deterministic/heuristic CPU fallbacks (explaining the `CPU Fallback` label and ~432 ms / ~791 ms latencies). A secondary `Trying to score a closed OrtSession.` race was also observed when entering `HOT` thermal throttling.
 
-### 2. Qualcomm AI Hub INT8 Reference Profile (Model-Level Target on HTP)
+### 3. Qualcomm AI Hub INT8 Reference Profile (Model-Level Target on HTP)
 
 For comparison, the standalone INT8 ONNX models compiled and profiled via `tools/qai_hub_deploy/02_compile_profile_export.py` on **Samsung Galaxy S24 (Family)** (`onnx` / QNN HTP EP) in [`tools/qai_hub_deploy/outputs/ai_hub_profile_summary.md`](tools/qai_hub_deploy/outputs/ai_hub_profile_summary.md) achieved:
 
@@ -157,7 +212,7 @@ For comparison, the standalone INT8 ONNX models compiled and profiled via `tools
 
 ## Project Structure
 
-Only Git-tracked source, asset, and tooling directories are listed below:
+Only Git-tracked source, asset, documentation, and tooling directories are listed below:
 
 ```text
 .
@@ -174,6 +229,8 @@ Only Git-tracked source, asset, and tooling directories are listed below:
 │   ├── input_source/                   # LiveHardwareSource (CameraX) & QdcReplaySource
 │   ├── orchestrator/                   # SystemStateOrchestrator, OnDeviceHardwarePipeline, QdcTelemetryExporter
 │   └── thermal/                        # 3-tier ThermalAdaptiveController (COOL / WARM / HOT)
+├── docs/
+│   └── images/                         # Verified Snapdragon 8 Gen 3 QDC screenshots for README
 ├── feature/
 │   ├── camera_ar/                      # SmartHeritageScreen, ViewModel, HeritageDock, QvicTelemetryHud
 │   ├── georag/                         # OfflineGeoRagEngine (Haversine + 64-dim Cosine + Anti-seeding)
@@ -244,14 +301,14 @@ On Windows PowerShell, replace `./gradlew` with `.\gradlew.bat`.
 - [x] Bundled Hanoi pilot `city_pack_hanoi_v1` (3 landmarks, 12 verified merchants, 64-dim vector tables, 3-LOD `.glb` models) + build/verification scripts.
 - [x] Qualcomm AI Hub INT8 quantization, compilation, profiling, and tensor sanity verification for `mobilenet_v3_large` and `depth_anything_v2`.
 - [x] Automated QDC PowerShell 5.1 runner (`deploy_and_run_qdc.ps1`) hardened for `StrictMode` and ADB `stderr` handling.
-- [x] End-to-end physical Snapdragon 8 Gen 3 (`SM8650`) QDC run verifying QNN HTP session loading, safe CPU fallback, 0.69 ms Geo-RAG, 197 MB Peak RAM, and `COOL/WARM/HOT` thermal adaptation.
+- [x] End-to-end physical Snapdragon 8 Gen 3 (`SM8650`) QDC run verifying QNN HTP session loading, safe CPU fallback, 0.69 ms Geo-RAG, 197 MB Peak RAM, and `COOL/WARM/HOT` thermal adaptation, with real screenshots archived in `docs/images/`.
 - [x] Unit test suite passing across `:core:ai_runtime`, `:core:orchestrator`, `:core:thermal`, and `:feature:georag`.
 
 ### Next Engineering Milestones
 - [ ] **Switch ONNX input tensors to `UINT8` (`ByteBuffer` + `OnnxJavaType.UINT8`)** in `VisionLandmarkRecognizer` and `DepthEstimator` so `OrtSession.run()` executes 100% on Hexagon NPU (HTP) without `ORT_INVALID_ARGUMENT` CPU fallback.
 - [ ] **Add thread-safe locking around `closeSession()` / inference execution** in `DepthEstimator` & `OnnxQnnSessionManager` to eliminate the `Trying to score a closed OrtSession.` race on `HOT` thermal transition.
-- [ ] **Re-run QDC SM8650 verification** after the `UINT8` fix to capture full HTP-accelerated Vision & Depth latencies and confirm `Hexagon NPU (HTP)` across active inference samples.
-- [ ] **Add visual demo assets** (HUD screenshots & short GIF/MP4 highlights from the HTP-verified QDC run) and consider Git LFS for `model.data` weights (`94.67 MB` depth weights).
+- [ ] **Re-run QDC SM8650 verification** after the `UINT8` fix to capture full HTP-accelerated Vision & Depth latencies and drop `qdc_htp_active.png`, `demo_radar_georag.png`, and `demo_voice_interact.png` into `docs/images/`.
+- [ ] **Consider Git LFS** for large external model weights (`model.data`, `94.67 MB` for Depth) as the model catalog grows.
 - [ ] **Add an open-source `LICENSE` file** before public release.
 
 ---
