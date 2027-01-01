@@ -5,22 +5,22 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val HeritageForestDeep = Color(0xFF0A2920)
-val HeritageForestSurface = Color(0xFF10382C)
-val HeritageWhite = Color(0xFFFFFFFF)
-val HeritageMint = Color(0xFF6EE7B7)
-val HeritageGold = Color(0xFFD8B36A)
+val HeritageObsidian = Color(0xFF0A0E0D)
+val HeritageGlassSurface = Color(0xFF101916)
+val HeritageIvory = Color(0xFFF5F2EB)
+val HeritageJade = Color(0xFF35C292)
+val HeritageGold = Color(0xFFD9B36C)
 
 private val SmartHeritageColorScheme = darkColorScheme(
-    primary = HeritageWhite,
-    onPrimary = HeritageForestDeep,
-    secondary = HeritageMint,
-    onSecondary = HeritageForestDeep,
+    primary = HeritageIvory,
+    onPrimary = HeritageObsidian,
+    secondary = HeritageJade,
+    onSecondary = HeritageObsidian,
     tertiary = HeritageGold,
-    background = HeritageForestDeep,
-    onBackground = HeritageWhite,
-    surface = HeritageForestSurface,
-    onSurface = HeritageWhite,
+    background = HeritageObsidian,
+    onBackground = HeritageIvory,
+    surface = HeritageGlassSurface,
+    onSurface = HeritageIvory,
 )
 
 @Composable

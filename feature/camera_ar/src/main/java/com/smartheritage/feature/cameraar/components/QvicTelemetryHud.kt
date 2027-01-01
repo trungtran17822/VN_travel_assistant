@@ -13,9 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -26,36 +31,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.smartheritage.core.citypack.model.AppLanguage
 import com.smartheritage.core.citypack.model.Monument
 import com.smartheritage.core.orchestrator.SystemTelemetry
 import com.smartheritage.core.thermal.ThermalTier
+import com.smartheritage.feature.cameraar.ui.HeritageDimens
+import com.smartheritage.feature.cameraar.ui.HeritagePalette
+import com.smartheritage.feature.cameraar.ui.TelemetryMonoStyle
+import com.smartheritage.feature.voiceguide.VoiceGuideState
 import java.util.Locale
 
-private val HudForest = Color(0xE60A2920)
-private val HudBorder = Color(0x4DFFFFFF)
-private val HudAccent = Color(0xFF6EE7B7)
-private val HudWarm = Color(0xFFFBBF24)
-private val HudHot = Color(0xFFF87171)
-
 /**
- * QVIC / Snapdragon Edge-AI Telemetry HUD (toggled via triple-tap on the top-left Heritage Badge,
- * or auto-enabled by QDC ADB Intent `--ez show_hud true`).
+ * Collapsible QVIC 2027 Edge-AI Telemetry Inspector Sheet.
  *
- * Displays:
- *  - State, Active Backend, Vision Latency (ms), Geo-RAG Latency (ms), FPS, Depth FPS,
- *    RAM MB, VRAM MB, Thermal Tier + LOD (`_high`/`_med`/`_low`)
- *  - Toggle: "Depth Occlusion Preview"
- *  - Debug/Demo Slider: "Simulate Temp (32°C - 46°C)" to live-demo COOL/WARM/HOT + SnapshotARMode
+ * Clean for everyday tourists (collapsed to a sleek `60 FPS · NPU` mini-pill by default),
+ * instantly expandable in 1 tap (or triple-tap on landmark badge / ADB `--ez show_hud true`)
+ * for QVIC judges to verify:
+ *  - State, Active Backend (`Hexagon NPU (HTP)` vs `CPU Fallback`), Vision / Depth / Geo-RAG ms
+ *  - Real-time AR FPS / Depth FPS, Native+JVM RAM MB + VRAM MB, Thermal Tier + active 3D LOD `.glb`
+ *  - Voice Audio DSP flags (`NS`, `AEC`) + Offline TTS & LLM Bridge backend
+ *  - Depth Occlusion Preview toggle + Debug Thermal Simulator (32°C–46°C) + Monument/IDLE controls
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QvicTelemetryHud(
     telemetry: SystemTelemetry,
+    voiceGuideState: VoiceGuideState,
     depthOcclusionPreview: Boolean,
     isDebugOrDemo: Boolean,
     isQdcReplayMode: Boolean,
@@ -66,50 +71,70 @@ fun QvicTelemetryHud(
     onSimulateTemperature: (Float?) -> Unit,
     onSelectMonument: (String) -> Unit,
     onResetIdle: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val thermalColor = when (telemetry.thermalTier) {
-        ThermalTier.COOL -> HudAccent
-        ThermalTier.WARM -> HudWarm
-        ThermalTier.HOT -> HudHot
+        ThermalTier.COOL -> HeritagePalette.VerifiedJade
+        ThermalTier.WARM -> HeritagePalette.WarmAmber
+        ThermalTier.HOT -> HeritagePalette.CoralRecord
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(HudForest)
-            .border(1.dp, HudBorder, RoundedCornerShape(16.dp))
-            .padding(12.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .background(HeritagePalette.GlassSurfaceStrong)
+            .border(HeritageDimens.HairlineWidth, HeritagePalette.HairlineBorderStrong, RoundedCornerShape(20.dp))
+            .padding(14.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = "QVIC EDGE-AI TELEMETRY HUD",
-                color = HudAccent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                text = if (isQdcReplayMode) "QDC:$activeFeedName" else "LIVE SNAPDRAGON",
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "QVIC EDGE-AI INSPECTOR",
+                    style = TelemetryMonoStyle,
+                    color = HeritagePalette.VerifiedJade,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = if (isQdcReplayMode) "QDC REPLAY · $activeFeedName" else "LIVE SNAPDRAGON SM8650",
+                    style = TelemetryMonoStyle,
+                    color = HeritagePalette.MutedMeta,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(HeritagePalette.ControlPill)
+                    .clickable(onClick = onClose),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close Inspector",
+                    tint = HeritagePalette.SageSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
 
-        Spacer(Modifier.height(6.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = HeritagePalette.HairlineBorder)
+        Spacer(Modifier.height(8.dp))
 
-        MetricRow("State", telemetry.state.name, HudAccent)
-        MetricRow("Active Backend", telemetry.runtimeBackendLabel, Color.White)
+        MetricRow("State", telemetry.state.name, HeritagePalette.VerifiedJade)
+        MetricRow("Active Backend", telemetry.runtimeBackendLabel, HeritagePalette.IvoryPrimary)
         MetricRow(
-            "Vision / Depth ms",
+            "Vision / Depth",
             String.format(
                 Locale.US,
                 "V:%.2f ms (Rel#%d) | D:%.1f ms",
@@ -117,44 +142,53 @@ fun QvicTelemetryHud(
                 telemetry.visionBufferReleaseCount,
                 telemetry.depthLatencyMs,
             ),
-            Color.White,
+            HeritagePalette.IvoryPrimary,
         )
         MetricRow(
-            "Geo-RAG Latency",
-            String.format(Locale.US, "%.2f ms (CPU <15ms)", telemetry.geoRagLatencyMs),
-            HudAccent,
+            "Geo-RAG (CPU)",
+            String.format(Locale.US, "%.2f ms (<15ms target)", telemetry.geoRagLatencyMs),
+            HeritagePalette.VerifiedJade,
         )
         MetricRow(
-            "FPS / Depth FPS",
+            "AR / Depth FPS",
             "${telemetry.actualFps}/${telemetry.targetArFps} fps  |  Depth ${telemetry.depthFps} fps",
-            Color.White,
+            HeritagePalette.IvoryPrimary,
         )
         MetricRow(
-            "RAM (Real) / VRAM",
+            "RAM / VRAM",
             buildString {
                 append("${telemetry.ramMb} MB (N:${telemetry.nativeHeapMb}+J:${telemetry.jvmHeapMb}) | V:${telemetry.vramMb} MB")
                 if (telemetry.ramWarningActive) append(" ⚠>2.5GB")
                 if (telemetry.cachePurgeCount > 0) append(" P#${telemetry.cachePurgeCount}")
             },
-            if (telemetry.ramWarningActive) HudHot else Color.White,
+            if (telemetry.ramWarningActive) HeritagePalette.CoralRecord else HeritagePalette.IvoryPrimary,
         )
         MetricRow(
-            "Thermal Tier",
+            "Thermal & 3D LOD",
             String.format(
                 Locale.US,
-                "%s (%.1f°C) • LOD %s%s",
+                "%s (%.1f°C) · 3D%s.glb%s",
                 telemetry.thermalTier.name,
                 telemetry.temperatureCelsius,
                 telemetry.activeLod.suffix,
-                if (telemetry.snapshotArMode) " • SNAPSHOT" else "",
+                if (telemetry.snapshotArMode) " · SNAPSHOT" else "",
             ),
             thermalColor,
         )
+        val audioDsp = buildString {
+            append(if (voiceGuideState.noiseSuppressorActive) "NS:ON" else "NS:READY")
+            append(" · ")
+            append(if (voiceGuideState.aecActive) "AEC:ON" else "AEC:READY")
+            append(" · ")
+            append(voiceGuideState.activeTtsEngine)
+        }
+        MetricRow("Audio DSP / TTS", audioDsp, HeritagePalette.SageSecondary)
+        MetricRow("RAG / LLM Bridge", voiceGuideState.activeLlmBackend, HeritagePalette.SageSecondary)
 
-        Spacer(Modifier.height(6.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = HeritagePalette.HairlineBorder)
 
-        // Toggle: Depth Occlusion Preview
+        // Depth Occlusion Preview Switch
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -164,17 +198,17 @@ fun QvicTelemetryHud(
         ) {
             Text(
                 text = "Depth Occlusion Preview",
-                color = Color.White,
-                fontSize = 11.sp,
+                color = HeritagePalette.IvoryPrimary,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
             )
             Switch(
                 checked = depthOcclusionPreview,
                 onCheckedChange = { onToggleDepthPreview() },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF0A2920),
-                    checkedTrackColor = HudAccent,
-                    uncheckedTrackColor = Color.White.copy(alpha = 0.2f),
+                    checkedThumbColor = HeritagePalette.ObsidianInk,
+                    checkedTrackColor = HeritagePalette.VerifiedJade,
+                    uncheckedTrackColor = HeritagePalette.ControlPill,
                 ),
             )
         }
@@ -189,23 +223,23 @@ fun QvicTelemetryHud(
                 Text(
                     text = String.format(
                         Locale.US,
-                        "Simulate Temp (32°C - 46°C): %.1f°C",
+                        "Simulate Temp (32–46°C): %.1f°C",
                         telemetry.temperatureCelsius,
                     ),
+                    style = TelemetryMonoStyle,
                     color = thermalColor,
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = "Reset",
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = HeritagePalette.SageSecondary,
                     fontSize = 10.sp,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
+                        .clip(RoundedCornerShape(HeritageDimens.PillRadius))
+                        .background(HeritagePalette.ControlPill)
                         .clickable { onSimulateTemperature(null) }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
             Slider(
@@ -213,9 +247,9 @@ fun QvicTelemetryHud(
                 onValueChange = { onSimulateTemperature(it) },
                 valueRange = 32f..46f,
                 colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
+                    thumbColor = HeritagePalette.IvoryPrimary,
                     activeTrackColor = thermalColor,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                    inactiveTrackColor = HeritagePalette.ControlPill,
                 ),
                 modifier = Modifier.height(28.dp),
             )
@@ -223,7 +257,7 @@ fun QvicTelemetryHud(
 
         // Quick Judge Monument & IDLE Switcher
         if (monuments.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -232,30 +266,35 @@ fun QvicTelemetryHud(
                     val selected = telemetry.lockedMonumentId == m.id
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) Color.White else Color.White.copy(alpha = 0.12f))
+                            .clip(RoundedCornerShape(HeritageDimens.PillRadius))
+                            .background(if (selected) HeritagePalette.IvoryPrimary else HeritagePalette.ControlPill)
                             .clickable { onSelectMonument(m.id) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Text(
                             text = m.shortName(language),
-                            color = if (selected) Color(0xFF0A2920) else Color.White,
-                            fontSize = 10.sp,
+                            color = if (selected) HeritagePalette.ObsidianInk else HeritagePalette.IvoryPrimary,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x55F87171))
+                        .clip(RoundedCornerShape(HeritageDimens.PillRadius))
+                        .background(HeritagePalette.CoralRecordTint)
+                        .border(
+                            HeritageDimens.HairlineWidth,
+                            HeritagePalette.CoralRecord.copy(alpha = 0.5f),
+                            RoundedCornerShape(HeritageDimens.PillRadius),
+                        )
                         .clickable { onResetIdle() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Text(
                         text = "IDLE (Free VRAM)",
-                        color = Color.White,
-                        fontSize = 10.sp,
+                        color = HeritagePalette.IvoryPrimary,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -268,23 +307,26 @@ fun QvicTelemetryHud(
 private fun MetricRow(label: String, value: String, valueColor: Color) {
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
     ) {
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.72f),
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
+            style = TelemetryMonoStyle,
+            color = HeritagePalette.MutedMeta,
+            fontSize = 10.5.sp,
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text = value,
+            style = TelemetryMonoStyle,
             color = valueColor,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

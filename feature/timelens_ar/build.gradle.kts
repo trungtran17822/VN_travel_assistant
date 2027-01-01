@@ -43,12 +43,13 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
-    // Lightweight 3D Rendering: Filament (Vulkan backend priority for Adreno) + gltfio (Draco-ready) + SceneView
+    // Lightweight 3D Rendering: Filament (Vulkan backend priority for Adreno) + gltfio (Draco-ready)
     implementation(libs.filament.android)
     implementation(libs.filament.utils)
     implementation(libs.filament.gltfio)
-    implementation(libs.sceneview)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    testImplementation(libs.junit)
 }

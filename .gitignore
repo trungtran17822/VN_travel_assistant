@@ -30,3 +30,8 @@ app/build/
 outputs/qdc_evidence_*/
 outputs/**/*.mp4
 outputs/**/qdc_logcat.txt
+
+# Root-level QDC screenshots & logs
+qdc_*.png
+qdc_*.jpg
+qdc_*.txt

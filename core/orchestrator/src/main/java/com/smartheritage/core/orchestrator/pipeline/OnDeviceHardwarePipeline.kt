@@ -106,10 +106,21 @@ class OnDeviceHardwarePipeline @Inject constructor(
     }
 
     override fun setActiveBackend(backend: ActiveBackend) {
-        val ortBackend = sessionManager.telemetry.value.activeBackend
+        val ortTelemetry = sessionManager.telemetry.value
+        val ortBackend = ortTelemetry.activeBackend
+        val hasRealFallback = ortBackend == OnnxQnnSessionManager.BACKEND_CPU_FALLBACK &&
+            ortTelemetry.fallbackReason != null
         val resolvedLabel = when (backend) {
             ActiveBackend.HEXAGON_NPU_HTP ->
-                if (ortBackend == OnnxQnnSessionManager.BACKEND_CPU_FALLBACK) ortBackend else OnnxQnnSessionManager.BACKEND_HEXAGON_NPU
+                if (hasRealFallback) ortBackend else OnnxQnnSessionManager.BACKEND_HEXAGON_NPU
+            ActiveBackend.ADRENO_VULKAN_GPU ->
+                when {
+                    ortTelemetry.isNpuActive -> "Adreno Vulkan + Hexagon HTP"
+                    hasRealFallback -> "Adreno Vulkan (CPU Fallback)"
+                    else -> "Adreno Vulkan · HTP Ready"
+                }
+            ActiveBackend.HYBRID_NPU_CPU_SLM ->
+                if (hasRealFallback) "Hybrid CPU · Offline RAG" else "Hexagon HTP · Offline RAG"
             else -> backend.displayName
         }
         _metrics.update { cur ->

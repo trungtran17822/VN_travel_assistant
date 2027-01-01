@@ -1,13 +1,17 @@
 package com.smartheritage.core.airuntime
 
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.util.Log
 import com.smartheritage.core.inputsource.InputFrame
 import com.smartheritage.core.thermal.ThermalAdaptiveController
 import com.smartheritage.core.thermal.ThermalTier
 import com.smartheritage.feature.timelensar.DepthMapFrame
 import com.smartheritage.feature.timelensar.DepthOcclusionRenderer
+import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import java.util.Collections
 import javax.inject.Inject
@@ -22,13 +26,11 @@ data class DepthInferenceResult(
 
 /**
  * On-Device Monocular Depth Estimator backed by Qualcomm AI Hub INT8 `depth_anything_v2`
- * (`depth_small_int8.onnx` + `model.data`, input `[1, 3, 518, 518]` float32 NCHW,
- * output `[1, 1, 518, 518]` float32).
+ * (`depth_small_int8.onnx` + `model.data`).
  *
- * Strictly honors [ThermalAdaptiveController] FPS cadence:
- *  - COOL (< 38°C)      : 8 fps (125 ms interval)
- *  - WARM (38°C..42°C)  : 3 fps (333 ms interval)
- *  - HOT  (> 42°C)      : 0 fps (disabled; SnapshotARMode cools SoC immediately)
+ * Dynamically adapts to exact ONNX I/O dtype (`UINT8` `[1, 3, 518, 518] -> [1, 1, 518, 518]`
+ * for `--quantize_io` models, or `FLOAT32`), reuses pre-allocated bitmaps/buffers to prevent
+ * per-frame GC spikes, and strictly executes under [OnnxQnnSessionManager.runWithSession].
  */
 @Singleton
 class DepthEstimator @Inject constructor(
@@ -37,10 +39,13 @@ class DepthEstimator @Inject constructor(
     private val thermalController: ThermalAdaptiveController,
     private val depthOcclusionRenderer: DepthOcclusionRenderer,
 ) {
-    private val lock = Any()
+    private val bufferLock = Any()
 
     @Volatile
     private var lastRunTimestampNs: Long = 0L
+
+    @Volatile
+    private var inputByteBuffer: ByteBuffer? = null
 
     @Volatile
     private var inputFloatBuffer: FloatBuffer? = null
@@ -48,10 +53,14 @@ class DepthEstimator @Inject constructor(
     @Volatile
     private var scratchPixels: IntArray? = null
 
-    /**
-     * Evaluates thermal cadence and executes `depth_small_int8.onnx` when due,
-     * normalizing `[1, 1, 518, 518]` output directly into [DepthOcclusionRenderer].
-     */
+    @Volatile
+    private var reusableScaledBitmap: Bitmap? = null
+
+    @Volatile
+    private var reusableCanvas: Canvas? = null
+
+    private val dstRect = Rect(0, 0, INPUT_SIZE, INPUT_SIZE)
+
     fun estimateAndSubmitIfDue(
         frame: InputFrame,
         monumentDistanceMeters: Float,
@@ -59,7 +68,6 @@ class DepthEstimator @Inject constructor(
         val policy = thermalController.currentPolicy.value
         val targetDepthFps = policy.depthFps
 
-        // HOT tier (> 42°C): depth estimation is strictly disabled (0 fps)
         if (policy.tier == ThermalTier.HOT || targetDepthFps <= 0) {
             return DepthInferenceResult(
                 depthMapFrame = depthOcclusionRenderer.latestDepthMap.value,
@@ -95,35 +103,55 @@ class DepthEstimator @Inject constructor(
 
         val startNs = System.nanoTime()
         return try {
-            val handle = sessionManager.getOrCreateSession(OnnxQnnSessionManager.KEY_DEPTH, depthFile)
-            val tensorBuffer = synchronized(lock) {
-                val buf = inputFloatBuffer ?: FloatBuffer.allocate(INPUT_ELEMENT_COUNT).also {
-                    inputFloatBuffer = it
-                }
-                val pixels = scratchPixels ?: IntArray(INPUT_SIZE * INPUT_SIZE).also {
-                    scratchPixels = it
-                }
-                preprocessDepthInput(frame.bitmap, frame.luminanceHash, pixels, buf)
-                buf
-            }
-
-            val env = sessionManager.ortEnvironment
             val shape = longArrayOf(1L, 3L, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
-            val rawDepthGrid: FloatArray = OnnxTensor.createTensor(env, tensorBuffer, shape).use { inputTensor ->
-                handle.session.run(Collections.singletonMap(handle.inputName, inputTensor)).use { results ->
-                    downsampleAndNormalizeOutput(
-                        outputValue = results[0].value,
-                        targetW = OCCLUSION_GRID_W,
-                        targetH = OCCLUSION_GRID_H,
-                    )
+            val env = sessionManager.ortEnvironment
+
+            val (rawDepthGrid, backend) = sessionManager.runWithSession(
+                sessionKey = OnnxQnnSessionManager.KEY_DEPTH,
+                modelFile = depthFile,
+            ) { handle ->
+                val pixels = extractScaledPixels(frame.bitmap)
+                val hasRealBitmap = frame.bitmap != null && !frame.bitmap!!.isRecycled
+                val inputTensor = when (handle.inputType) {
+                    OnnxJavaType.UINT8 -> {
+                        val byteBuf = synchronized(bufferLock) {
+                            val buf = inputByteBuffer ?: ByteBuffer.allocateDirect(INPUT_ELEMENT_COUNT).also {
+                                inputByteBuffer = it
+                            }
+                            fillUint8DepthBuffer(pixels, hasRealBitmap, frame.luminanceHash, buf)
+                            buf
+                        }
+                        OnnxTensor.createTensor(env, byteBuf, shape, OnnxJavaType.UINT8)
+                    }
+                    else -> {
+                        val floatBuf = synchronized(bufferLock) {
+                            val buf = inputFloatBuffer ?: FloatBuffer.allocate(INPUT_ELEMENT_COUNT).also {
+                                inputFloatBuffer = it
+                            }
+                            fillFloatDepthBuffer(pixels, hasRealBitmap, frame.luminanceHash, buf)
+                            buf
+                        }
+                        OnnxTensor.createTensor(env, floatBuf, shape)
+                    }
                 }
+
+                val grid = inputTensor.use { tensor ->
+                    handle.session.run(Collections.singletonMap(handle.inputName, tensor)).use { results ->
+                        downsampleAndNormalizeOutput(
+                            outputValue = results[0].value,
+                            targetW = OCCLUSION_GRID_W,
+                            targetH = OCCLUSION_GRID_H,
+                        )
+                    }
+                }
+                grid to handle.activeBackend
             }
 
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
             sessionManager.recordInferenceLatency(
                 sessionKey = OnnxQnnSessionManager.KEY_DEPTH,
                 latencyMs = elapsedMs,
-                activeBackend = handle.activeBackend,
+                activeBackend = backend,
             )
 
             val submitted = depthOcclusionRenderer.submitDepthMap(
@@ -137,7 +165,7 @@ class DepthEstimator @Inject constructor(
             DepthInferenceResult(
                 depthMapFrame = submitted,
                 inferenceTimeMs = (elapsedMs * 100.0).toInt() / 100.0,
-                activeBackend = handle.activeBackend,
+                activeBackend = backend,
                 skippedByThermalThrottle = false,
             )
         } catch (t: Throwable) {
@@ -153,124 +181,39 @@ class DepthEstimator @Inject constructor(
     }
 
     fun releaseDepthResources() {
-        synchronized(lock) {
+        synchronized(bufferLock) {
+            inputByteBuffer = null
             inputFloatBuffer = null
             scratchPixels = null
-            sessionManager.closeSession(OnnxQnnSessionManager.KEY_DEPTH)
-            Log.i(TAG, "Released Depth scratch buffers & ONNX Depth session.")
+            reusableCanvas = null
+            reusableScaledBitmap?.let { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            reusableScaledBitmap = null
         }
+        sessionManager.closeSession(OnnxQnnSessionManager.KEY_DEPTH)
+        Log.i(TAG, "Released Depth scratch buffers & safely closed ONNX Depth session.")
     }
 
-    private fun preprocessDepthInput(
-        bitmap: Bitmap?,
-        fallbackHash: Int,
-        pixels: IntArray,
-        dst: FloatBuffer,
-    ) {
-        dst.clear()
-        val planeSize = INPUT_SIZE * INPUT_SIZE
-        val arr = dst.array()
-        if (bitmap != null && !bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
-            val scaled = if (bitmap.width == INPUT_SIZE && bitmap.height == INPUT_SIZE) {
-                bitmap
-            } else {
-                Bitmap.createScaledBitmap(bitmap, INPUT_SIZE, INPUT_SIZE, true)
-            }
-            scaled.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
-            if (scaled !== bitmap) {
-                scaled.recycle()
-            }
-            for (i in 0 until planeSize) {
-                val px = pixels[i]
-                arr[i] = ((px shr 16) and 0xFF) * INV_255
-                arr[planeSize + i] = ((px shr 8) and 0xFF) * INV_255
-                arr[2 * planeSize + i] = (px and 0xFF) * INV_255
-            }
-        } else {
-            val seed = (fallbackHash and 0xFF) * INV_255
-            for (y in 0 until INPUT_SIZE) {
-                val v = y.toFloat() / INPUT_SIZE
-                val rowBase = y * INPUT_SIZE
-                for (x in 0 until INPUT_SIZE) {
-                    val idx = rowBase + x
-                    arr[idx] = (seed * 0.4f + v * 0.6f).coerceIn(0f, 1f)
-                    arr[planeSize + idx] = (0.3f + v * 0.5f).coerceIn(0f, 1f)
-                    arr[2 * planeSize + idx] = (0.25f + (1f - v) * 0.5f).coerceIn(0f, 1f)
+    private fun extractScaledPixels(bitmap: Bitmap?): IntArray {
+        return synchronized(bufferLock) {
+            val pixels = scratchPixels ?: IntArray(INPUT_SIZE * INPUT_SIZE).also { scratchPixels = it }
+            if (bitmap != null && !bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+                if (bitmap.width == INPUT_SIZE && bitmap.height == INPUT_SIZE) {
+                    bitmap.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
+                } else {
+                    val targetBmp = reusableScaledBitmap?.takeIf { !it.isRecycled }
+                        ?: Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888).also {
+                            reusableScaledBitmap = it
+                            reusableCanvas = Canvas(it)
+                        }
+                    val canvas = reusableCanvas ?: Canvas(targetBmp).also { reusableCanvas = it }
+                    canvas.drawBitmap(bitmap, null, dstRect, null)
+                    targetBmp.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
                 }
             }
+            pixels
         }
-        dst.position(0)
-        dst.limit(INPUT_ELEMENT_COUNT)
-    }
-
-    /**
-     * Converts `[1, 1, 518, 518]` float32 relative inverse-depth output from Depth-Anything-V2
-     * into a normalized metric depth grid (`[1.0m .. 36.0m]`) for [DepthOcclusionRenderer].
-     * Higher relative disparity = closer foreground object (smaller metric distance).
-     */
-    @Suppress("UNCHECKED_CAST")
-    private fun downsampleAndNormalizeOutput(
-        outputValue: Any?,
-        targetW: Int,
-        targetH: Int,
-    ): FloatArray {
-        val outGrid = FloatArray(targetW * targetH)
-        var minVal = Float.POSITIVE_INFINITY
-        var maxVal = Float.NEGATIVE_INFINITY
-
-        // Depth-Anything-V2 ONNX output shape: [1, 1, 518, 518] -> Array<Array<Array<FloatArray>>>
-        val matrix2D: Array<FloatArray>? = try {
-            when (outputValue) {
-                is Array<*> -> {
-                    val b0 = outputValue.firstOrNull() as? Array<*>
-                    val c0 = b0?.firstOrNull()
-                    when (c0) {
-                        is Array<*> -> c0 as? Array<FloatArray>
-                        is FloatArray -> arrayOf(c0)
-                        else -> null
-                    }
-                }
-                else -> null
-            }
-        } catch (_: Throwable) {
-            null
-        }
-
-        if (matrix2D != null && matrix2D.isNotEmpty() && matrix2D[0].isNotEmpty()) {
-            val srcH = matrix2D.size
-            val srcW = matrix2D[0].size
-            for (gy in 0 until targetH) {
-                val sy = ((gy + 0.5f) * srcH / targetH).toInt().coerceIn(0, srcH - 1)
-                val srcRow = matrix2D[sy]
-                for (gx in 0 until targetW) {
-                    val sx = ((gx + 0.5f) * srcW / targetW).toInt().coerceIn(0, srcW - 1)
-                    val v = srcRow[sx]
-                    val safeV = if (v.isFinite()) v else 0f
-                    outGrid[gy * targetW + gx] = safeV
-                    if (safeV < minVal) minVal = safeV
-                    if (safeV > maxVal) maxVal = safeV
-                }
-            }
-        } else {
-            // Safe geometric gradient if tensor layout differed unexpectedly
-            for (gy in 0 until targetH) {
-                val v = gy.toFloat() / (targetH - 1).coerceAtLeast(1)
-                for (gx in 0 until targetW) {
-                    outGrid[gy * targetW + gx] = v
-                }
-            }
-            minVal = 0f
-            maxVal = 1f
-        }
-
-        val span = (maxVal - minVal).coerceAtLeast(1e-5f)
-        for (i in outGrid.indices) {
-            // Depth-Anything outputs inverse relative depth (larger = closer)
-            val normCloseness = ((outGrid[i] - minVal) / span).coerceIn(0f, 1f)
-            val metricMeters = MAX_DEPTH_METERS - normCloseness * (MAX_DEPTH_METERS - MIN_DEPTH_METERS)
-            outGrid[i] = metricMeters.coerceIn(MIN_DEPTH_METERS, MAX_DEPTH_METERS)
-        }
-        return outGrid
     }
 
     companion object {
@@ -282,5 +225,169 @@ class DepthEstimator @Inject constructor(
         private const val MIN_DEPTH_METERS = 1.0f
         private const val MAX_DEPTH_METERS = 36.0f
         private const val INV_255 = 1.0f / 255.0f
+
+        fun fillUint8DepthBuffer(
+            pixels: IntArray,
+            hasRealPixels: Boolean,
+            fallbackHash: Int,
+            dst: ByteBuffer,
+        ) {
+            dst.clear()
+            val planeSize = INPUT_SIZE * INPUT_SIZE
+            if (hasRealPixels) {
+                for (i in 0 until planeSize) {
+                    val px = pixels[i]
+                    dst.put(i, ((px shr 16) and 0xFF).toByte())
+                    dst.put(planeSize + i, ((px shr 8) and 0xFF).toByte())
+                    dst.put(2 * planeSize + i, (px and 0xFF).toByte())
+                }
+            } else {
+                val seed = fallbackHash and 0xFF
+                for (y in 0 until INPUT_SIZE) {
+                    val v = (y * 255) / INPUT_SIZE
+                    val rowBase = y * INPUT_SIZE
+                    val rByte = (((seed * 4 + v * 6) / 10) and 0xFF).toByte()
+                    val gByte = ((76 + v / 2) and 0xFF).toByte()
+                    val bByte = ((64 + (255 - v) / 2) and 0xFF).toByte()
+                    for (x in 0 until INPUT_SIZE) {
+                        val idx = rowBase + x
+                        dst.put(idx, rByte)
+                        dst.put(planeSize + idx, gByte)
+                        dst.put(2 * planeSize + idx, bByte)
+                    }
+                }
+            }
+            dst.position(0)
+            dst.limit(INPUT_ELEMENT_COUNT)
+        }
+
+        fun fillFloatDepthBuffer(
+            pixels: IntArray,
+            hasRealPixels: Boolean,
+            fallbackHash: Int,
+            dst: FloatBuffer,
+        ) {
+            dst.clear()
+            val planeSize = INPUT_SIZE * INPUT_SIZE
+            val arr = dst.array()
+            if (hasRealPixels) {
+                for (i in 0 until planeSize) {
+                    val px = pixels[i]
+                    arr[i] = ((px shr 16) and 0xFF) * INV_255
+                    arr[planeSize + i] = ((px shr 8) and 0xFF) * INV_255
+                    arr[2 * planeSize + i] = (px and 0xFF) * INV_255
+                }
+            } else {
+                val seed = (fallbackHash and 0xFF) * INV_255
+                for (y in 0 until INPUT_SIZE) {
+                    val v = y.toFloat() / INPUT_SIZE
+                    val rowBase = y * INPUT_SIZE
+                    for (x in 0 until INPUT_SIZE) {
+                        val idx = rowBase + x
+                        arr[idx] = (seed * 0.4f + v * 0.6f).coerceIn(0f, 1f)
+                        arr[planeSize + idx] = (0.3f + v * 0.5f).coerceIn(0f, 1f)
+                        arr[2 * planeSize + idx] = (0.25f + (1f - v) * 0.5f).coerceIn(0f, 1f)
+                    }
+                }
+            }
+            dst.position(0)
+            dst.limit(INPUT_ELEMENT_COUNT)
+        }
+
+        /**
+         * Converts `[1, 1, 518, 518]` output (either `UINT8` `Array<Array<Array<ByteArray>>>`
+         * or `FLOAT32` `Array<Array<Array<FloatArray>>>`) into normalized metric depth grid
+         * (`[1.0m .. 36.0m]`) for [DepthOcclusionRenderer].
+         */
+        @Suppress("UNCHECKED_CAST")
+        fun downsampleAndNormalizeOutput(
+            outputValue: Any?,
+            targetW: Int,
+            targetH: Int,
+        ): FloatArray {
+            val outGrid = FloatArray(targetW * targetH)
+            var minVal = Float.POSITIVE_INFINITY
+            var maxVal = Float.NEGATIVE_INFINITY
+
+            var decoded = false
+
+            // Case 1: UINT8 output [1, 1, H, W] -> Array<Array<Array<ByteArray>>>
+            val byteMatrix2D: Array<ByteArray>? = runCatching {
+                val b0 = (outputValue as? Array<*>)?.firstOrNull() as? Array<*>
+                val c0 = b0?.firstOrNull()
+                when (c0) {
+                    is Array<*> -> if (c0.firstOrNull() is ByteArray) c0 as Array<ByteArray> else null
+                    is ByteArray -> arrayOf(c0)
+                    else -> null
+                }
+            }.getOrNull()
+
+            if (byteMatrix2D != null && byteMatrix2D.isNotEmpty() && byteMatrix2D[0].isNotEmpty()) {
+                val srcH = byteMatrix2D.size
+                val srcW = byteMatrix2D[0].size
+                for (gy in 0 until targetH) {
+                    val sy = ((gy + 0.5f) * srcH / targetH).toInt().coerceIn(0, srcH - 1)
+                    val srcRow = byteMatrix2D[sy]
+                    for (gx in 0 until targetW) {
+                        val sx = ((gx + 0.5f) * srcW / targetW).toInt().coerceIn(0, srcW - 1)
+                        val v = (srcRow[sx].toInt() and 0xFF).toFloat()
+                        outGrid[gy * targetW + gx] = v
+                        if (v < minVal) minVal = v
+                        if (v > maxVal) maxVal = v
+                    }
+                }
+                decoded = true
+            }
+
+            // Case 2: FLOAT32 output [1, 1, H, W] -> Array<Array<Array<FloatArray>>>
+            if (!decoded) {
+                val floatMatrix2D: Array<FloatArray>? = runCatching {
+                    val b0 = (outputValue as? Array<*>)?.firstOrNull() as? Array<*>
+                    val c0 = b0?.firstOrNull()
+                    when (c0) {
+                        is Array<*> -> if (c0.firstOrNull() is FloatArray) c0 as Array<FloatArray> else null
+                        is FloatArray -> arrayOf(c0)
+                        else -> null
+                    }
+                }.getOrNull()
+
+                if (floatMatrix2D != null && floatMatrix2D.isNotEmpty() && floatMatrix2D[0].isNotEmpty()) {
+                    val srcH = floatMatrix2D.size
+                    val srcW = floatMatrix2D[0].size
+                    for (gy in 0 until targetH) {
+                        val sy = ((gy + 0.5f) * srcH / targetH).toInt().coerceIn(0, srcH - 1)
+                        val srcRow = floatMatrix2D[sy]
+                        for (gx in 0 until targetW) {
+                            val sx = ((gx + 0.5f) * srcW / targetW).toInt().coerceIn(0, srcW - 1)
+                            val v = srcRow[sx]
+                            val safeV = if (v.isFinite()) v else 0f
+                            outGrid[gy * targetW + gx] = safeV
+                            if (safeV < minVal) minVal = safeV
+                            if (safeV > maxVal) maxVal = safeV
+                        }
+                    }
+                    decoded = true
+                }
+            }
+
+            if (!decoded) {
+                for (gy in 0 until targetH) {
+                    val v = gy.toFloat() / (targetH - 1).coerceAtLeast(1)
+                    for (gx in 0 until targetW) {
+                        outGrid[gy * targetW + gx] = v
+                    }
+                }
+                minVal = 0f
+                maxVal = 1f
+            }
+
+            val span = (maxVal - minVal).coerceAtLeast(1e-5f)
+            for (i in outGrid.indices) {
+                val normCloseness = ((outGrid[i] - minVal) / span).coerceIn(0f, 1f)
+                val metricMeters = MAX_DEPTH_METERS - normCloseness * (MAX_DEPTH_METERS - MIN_DEPTH_METERS)
+                outGrid[i] = metricMeters.coerceIn(MIN_DEPTH_METERS, MAX_DEPTH_METERS)
+            }
+            return outGrid
+        }
     }
 }

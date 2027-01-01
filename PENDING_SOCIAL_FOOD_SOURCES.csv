@@ -1,0 +1,9 @@
+venue_name,region_id,category,street_address_if_known,blocked_or_unverified_fields,recommended_manual_verification_sources,notes
+"Bún Đậu Mắm Tôm Ngõ Phất Lộc",hanoi_thang_long,FOOD,"Ngõ Phất Lộc, Hoàn Kiếm","exact_house_number,current_2026_hours,verified_price_range","Google Maps, Foody, local field check","Multiple competing stalls share Ngõ Phất Lộc; requires picking one verified stall number before bundling"
+"Bún Chả Hàng Quạt",hanoi_thang_long,FOOD,"Ngõ 74 Hàng Quạt, Hoàn Kiếm","current_2026_price_range,exact_open_close_hours","Google Maps, Foody, TripAdvisor","Alley stall hours fluctuate seasonally; verify live lunch window"
+"Cà Phê Lâm",hanoi_thang_long,COFFEE,"60 Nguyễn Hữu Huân, Hoàn Kiếm","live_social_review_summary,current_2026_prices","Google Maps, Foody, Reddit r/hanoi","Historic gallery cafe; confirm current prices & hours before adding"
+"Trà Chanh Nhà Thờ",hanoi_thang_long,COFFEE,"Khu vực Nhà Thờ Lớn, Hoàn Kiếm","single_verified_merchant_entity,fixed_prices","Field check, Google Maps","Cluster of multiple sidewalk vendors rather than one fixed address"
+"Bánh Cuốn Bà Hoành",hanoi_thang_long,FOOD,"66 Tô Hiến Thành, Hai Bà Trưng","outside_1800m_hoan_kiem_core,current_2026_hours","Michelin Guide, Google Maps","Further south from Hoan Kiem Lake; verify if expanding beyond 1.8km ring"
+"Bánh Khoái Lạc Thiện",hue_imperial,FOOD,"6 Đinh Tiên Hoàng, TP. Huế","current_2026_hours,verified_price_range","Google Maps, Foody, TripAdvisor","Iconic Hue dish near Thuong Tu Gate; confirm live prices/hours"
+"Mì Quảng Ông Hai",hoi_an_quang_nam,FOOD,"6A Trương Minh Lượng, Hội An","current_2026_hours,verified_price_range","Google Maps, TripAdvisor","Widely cited Hoi An Mi Quang; confirm live hours/prices"
+"Hủ Tiếu Nam Vang Nhân Quán",saigon_southern,FOOD,"District 3 / District 1 branches, HCMC","exact_branch_coordinates,current_2026_prices","Google Maps, Foody","Confirm exact central branch closest to Saigon Post Office"

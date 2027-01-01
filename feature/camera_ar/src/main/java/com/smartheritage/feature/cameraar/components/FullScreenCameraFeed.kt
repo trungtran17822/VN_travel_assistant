@@ -9,35 +9,42 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.smartheritage.core.citypack.model.Monument
+import com.smartheritage.core.citypack.model.TimelineEra
 import com.smartheritage.core.inputsource.InputFrame
 import com.smartheritage.core.inputsource.LiveHardwareSource
+import com.smartheritage.feature.timelensar.HeritageEnvironmentBackdrop
+import com.smartheritage.feature.timelensar.TemporalImageProcessor
 import java.util.concurrent.Executors
 
 /**
- * Full-screen camera stream surface:
- *  - In QDC Replay Mode (`isQdcReplayMode == true`): renders decoded JPG/MP4/asset replay frames
- *    from [QdcReplaySource] while every frame runs through the full real AI pipeline.
- *  - In Live Mode: binds CameraX [PreviewView] with [Camera2Interop] dynamic FPS range
- *    matching `SystemStateOrchestrator` (e.g., 15–20 fps in INTERACT, 30/60 fps in EXPLORE).
+ * Full-bleed Spatial Camera & Heritage Environment Backdrop:
+ *  - Base Layer: Always renders [HeritageEnvironmentBackdrop] synchronized to [selectedYear]
+ *    so QDC rack devices, covered lenses, or SnapshotAR thermal pauses NEVER produce black voids.
+ *  - QDC Replay Mode: Displays external MP4/JPG feeds only when bright & valid; synthetic
+ *    `QDC_ASSET_FALLBACK` keeps running 100% through ONNX/QNN while displaying high-res `.webp` backdrops.
+ *  - Live Mode: Continuously samples Y-plane mean luminance (`DARK_LUMA_THRESHOLD = 12`) and
+ *    smoothly fades live CameraX in ONLY when bright real frames arrive.
  */
 @SuppressLint("UnsafeOptInUsageError")
 @Composable
@@ -45,68 +52,57 @@ fun FullScreenCameraFeed(
     isQdcReplayMode: Boolean,
     hasCameraPermission: Boolean,
     targetFps: Int,
+    monument: Monument?,
+    selectedYear: Int,
     latestFrame: InputFrame?,
+    isCameraDark: Boolean,
     liveHardwareSource: LiveHardwareSource,
+    onCameraDarknessChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (isQdcReplayMode) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF0A2920), Color(0xFF103B2F), Color(0xFF061A14)),
-                    ),
-                ),
-        ) {
-            latestFrame?.bitmap?.let { bmp ->
+    Box(modifier = modifier.fillMaxSize()) {
+        HeritageEnvironmentBackdrop(
+            monument = monument,
+            selectedEra = TimelineEra.nearestForYear(selectedYear),
+            selectedYear = selectedYear,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        if (isQdcReplayMode) {
+            val frame = latestFrame
+            if (
+                frame != null &&
+                frame.sourceTag != "QDC_ASSET_FALLBACK" &&
+                TemporalImageProcessor.isBitmapVisuallyUsable(frame.bitmap)
+            ) {
                 Image(
-                    bitmap = bmp.asImageBitmap(),
+                    bitmap = frame.bitmap!!.asImageBitmap(),
                     contentDescription = "QDC Replay Camera Feed",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            return
         }
-        return
-    }
 
-    if (!hasCameraPermission) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF0A2920), Color(0xFF123E31), Color(0xFF061913)),
-                    ),
-                ),
-        ) {
-            Text(
-                text = "SmartHeritageKit • Camera Offline Preview",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 13.sp,
-            )
+        if (!hasCameraPermission) {
+            return
         }
-        return
-    }
 
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+        val context = LocalContext.current
+        val lifecycleOwner = LocalLifecycleOwner.current
+        val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+        var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose { analyzerExecutor.shutdown() }
-    }
-
-    AndroidView(
-        factory = { ctx ->
-            PreviewView(ctx).apply {
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        DisposableEffect(Unit) {
+            onDispose {
+                runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+                analyzerExecutor.shutdown()
             }
-        },
-        update = { previewView ->
+        }
+
+        LaunchedEffect(previewViewRef, lifecycleOwner, targetFps) {
+            val previewView = previewViewRef ?: return@LaunchedEffect
             val providerFuture = ProcessCameraProvider.getInstance(context)
             providerFuture.addListener(
                 {
@@ -124,6 +120,9 @@ fun FullScreenCameraFeed(
                             it.surfaceProvider = previewView.surfaceProvider
                         }
 
+                        var darkFramesStreak = 0
+                        var brightFramesStreak = 0
+
                         val analysis = ImageAnalysis.Builder()
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .build()
@@ -131,14 +130,35 @@ fun FullScreenCameraFeed(
                                 imageAnalysis.setAnalyzer(analyzerExecutor) { imageProxy ->
                                     val yBuffer = imageProxy.planes.firstOrNull()?.buffer
                                     var hash = imageProxy.width * 31 + imageProxy.height
-                                    if (yBuffer != null && yBuffer.remaining() >= 16) {
-                                        val step = (yBuffer.remaining() / 16).coerceAtLeast(1)
+                                    var lumaSum = 0L
+                                    var sampleCount = 0
+                                    if (yBuffer != null && yBuffer.remaining() >= 32) {
+                                        val step = (yBuffer.remaining() / 32).coerceAtLeast(1)
                                         var idx = 0
                                         while (idx < yBuffer.limit()) {
-                                            hash = 31 * hash + (yBuffer.get(idx).toInt() and 0xFF)
+                                            val yVal = yBuffer.get(idx).toInt() and 0xFF
+                                            hash = 31 * hash + yVal
+                                            lumaSum += yVal
+                                            sampleCount++
                                             idx += step
                                         }
                                     }
+
+                                    val meanLuma = if (sampleCount > 0) lumaSum / sampleCount else 0L
+                                    if (meanLuma < DARK_LUMA_THRESHOLD) {
+                                        darkFramesStreak++
+                                        brightFramesStreak = 0
+                                        if (darkFramesStreak >= 3) {
+                                            onCameraDarknessChanged(true)
+                                        }
+                                    } else {
+                                        brightFramesStreak++
+                                        darkFramesStreak = 0
+                                        if (brightFramesStreak >= 3) {
+                                            onCameraDarknessChanged(false)
+                                        }
+                                    }
+
                                     val frameBitmap = runCatching { imageProxy.toBitmap() }.getOrNull()
                                     liveHardwareSource.submitLiveCameraFrame(
                                         bitmap = frameBitmap,
@@ -158,12 +178,32 @@ fun FullScreenCameraFeed(
                             analysis,
                         )
                     } catch (_: Exception) {
-                        // Safe fallback on emulators without physical camera
+                        onCameraDarknessChanged(true)
                     }
                 },
                 ContextCompat.getMainExecutor(context),
             )
-        },
-        modifier = modifier.fillMaxSize(),
-    )
+        }
+
+        val previewAlpha by animateFloatAsState(
+            targetValue = if (isCameraDark) 0f else 1f,
+            animationSpec = tween(durationMillis = 350),
+            label = "cameraPreviewAlpha",
+        )
+
+        AndroidView(
+            factory = { ctx ->
+                PreviewView(ctx).apply {
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    previewViewRef = this
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(previewAlpha),
+        )
+    }
 }
+
+private const val DARK_LUMA_THRESHOLD = 12L

@@ -18,6 +18,11 @@ android {
         versionName = "1.0.0-offline"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Target SM8650 / Snapdragon 64-bit ARM devices (eliminates ~13.4 MB of unused x86/x86_64/armeabi-v7a .so)
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildTypes {

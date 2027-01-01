@@ -1,66 +1,84 @@
 {
   "pack_id": "city_pack_hanoi_v1",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "city": "Hanoi",
   "offline_only": true,
-  "monument_count": 3,
-  "merchant_count": 12,
+  "monument_count": 7,
+  "merchant_count": 26,
   "vector_dim": 64,
   "lod_triangles": {
-    "kinh_thien_high.glb": 1080,
-    "kinh_thien_med.glb": 396,
-    "kinh_thien_low.glb": 200,
-    "bo_dong_high.glb": 552,
-    "bo_dong_med.glb": 320,
-    "bo_dong_low.glb": 144
+    "kinh_thien_high.glb": 1244,
+    "kinh_thien_med.glb": 544,
+    "kinh_thien_low.glb": 224,
+    "bo_dong_high.glb": 920,
+    "bo_dong_med.glb": 664,
+    "bo_dong_low.glb": 320,
+    "thap_rua_high.glb": 500,
+    "thap_rua_med.glb": 388,
+    "thap_rua_low.glb": 320
   },
-  "total_size_bytes": 237052,
+  "total_size_bytes": 491668,
   "max_budget_bytes": 157286400,
   "files": [
     {
       "path": "geo_vectors.bin",
-      "size_bytes": 3345,
-      "sha256": "f7ad89283b042c1542ec17551192a3cf910b60e2bc6213024584cb9dc0620d43"
+      "size_bytes": 7178,
+      "sha256": "7e077d4ffc53a3957c6ed1678bba625be79bf3ec6605b2b778faa0b7a25abf3b"
     },
     {
       "path": "knowledge.db",
-      "size_bytes": 65536,
-      "sha256": "bad2dd3cd928771a9e43cf3b4052f630f6cdfbc44f8f0cbee8d9e4a5cf16b6da"
+      "size_bytes": 139264,
+      "sha256": "47052d1910a44279491800492e93ef306269e757fe5e91a74b2e9948df1f1778"
     },
     {
       "path": "models_3d/bo_dong_high.glb",
-      "size_bytes": 34084,
-      "sha256": "3257d8cb7337fa35bfb1aa7edb8af271cb157ba71a7bb2649652441e9341ebc0"
+      "size_bytes": 59420,
+      "sha256": "34a11f72d3a47d4e54a9c71ac86af258098a70669601a1ce3f927a93ad6a1b81"
     },
     {
       "path": "models_3d/bo_dong_low.glb",
-      "size_bytes": 9604,
-      "sha256": "ba0d8fac765fd425b9559b8909eacedad6b1eca66693cf949af7fd478d590b11"
+      "size_bytes": 22756,
+      "sha256": "6f7c1139c9c6d2ee0a61fecec41d1af9850b5ee217c950b355be133dfe1bffbf"
     },
     {
       "path": "models_3d/bo_dong_med.glb",
-      "size_bytes": 20168,
-      "sha256": "afc4265e2ec04ec34f611c13fa39ee10e1f702919aff91892cff026b164c4185"
+      "size_bytes": 44060,
+      "sha256": "3bcdfd7e1e9251dfbe305cb39808ceaff3f8e01a8f280d610d4c3fd58cfc066e"
     },
     {
       "path": "models_3d/kinh_thien_high.glb",
-      "size_bytes": 65784,
-      "sha256": "f9cd103c82bfbc5034df91034b8b87524def77e792e107ffba7ddfcdfa2ded68"
+      "size_bytes": 78856,
+      "sha256": "d3e2792fe5764f455c0d3a8c59298fb68398f1cf46aa13deaf70a9ea37878623"
     },
     {
       "path": "models_3d/kinh_thien_low.glb",
-      "size_bytes": 12972,
-      "sha256": "641bfc50a5383990cd580f251c0ffee609d6522e2cf5f852bcdda4187eaa6dc1"
+      "size_bytes": 16996,
+      "sha256": "9b68544bc11638d416fb59f47ec9ec333d52b7ce7932d4fca20d99aacaae0d77"
     },
     {
       "path": "models_3d/kinh_thien_med.glb",
-      "size_bytes": 24736,
-      "sha256": "51716f2c438d02cfecea413d937ef9c11cd870c3fe2044a2561e88fb520ccf31"
+      "size_bytes": 36884,
+      "sha256": "2de3af9e16d3877919b0ae544d9391ce72b0b75454fc0942383333c3bba7c04a"
+    },
+    {
+      "path": "models_3d/thap_rua_high.glb",
+      "size_bytes": 34196,
+      "sha256": "bfaed8074e5992b4c353222b8623b2ac0fa1c38264e9ea9898ed121ffd494631"
+    },
+    {
+      "path": "models_3d/thap_rua_low.glb",
+      "size_bytes": 22692,
+      "sha256": "f18c6a917121521bf639c1c30a2357ca17f4df963bc03adcabce63f3b1f145aa"
+    },
+    {
+      "path": "models_3d/thap_rua_med.glb",
+      "size_bytes": 27464,
+      "sha256": "b07e9fbe54e4a28f7ab3a5b7a22d48077c9fd5c9201bed7c291f0f775cb9993c"
     },
     {
       "path": "vision_index.bin",
-      "size_bytes": 823,
-      "sha256": "db7798631b76ead548581038fc4356882b81e43a12c2734d02574d17702d9bcb"
+      "size_bytes": 1902,
+      "sha256": "3a7100b975a073d5420570c280b5eabc17ebb053b5c6d81a35a668bac4f1b216"
     }
   ]
 }

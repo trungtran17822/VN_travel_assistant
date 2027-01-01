@@ -58,7 +58,7 @@ class OfflineGeoRagEngine @Inject constructor(
                 rowById[vectorTable.merchantIds[i]] = i * dim
             }
 
-            val topLimit = request.topK.coerceIn(3, 5)
+            val topLimit = request.topK.coerceIn(3, 30)
             var usedRelaxedRadius = false
 
             fun filterAndRank(radiusMeters: Double, enforceOpen: Boolean): List<RankedMerchant> {
@@ -123,7 +123,7 @@ class OfflineGeoRagEngine @Inject constructor(
                 usedRelaxedRadius = true
             }
 
-            val compressedContext = buildCompressedLlmContext(topPlaces, request.language)
+            val compressedContext = buildCompressedLlmContext(topPlaces.take(5), request.language)
             val estimatedTokens = estimateTokenCount(compressedContext)
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
             val roundedMs = (elapsedMs * 100.0).toInt() / 100.0
@@ -151,12 +151,12 @@ class OfflineGeoRagEngine @Inject constructor(
 
             for ((idx, item) in places.withIndex()) {
                 val m = item.merchant
-                val trustPct = (m.antiSeedingScore * 100).toInt()
+                val sourceTag = m.provenanceBadge(language)
                 val distInt = item.distanceMeters.toInt()
                 val line = if (language == AppLanguage.VI) {
-                    "${idx + 1}. ${m.name} (${distInt}m, mở ${m.openingHoursLabel}, ít đông: ${m.offPeakVi}) | Món: ${m.signatureDishVi} | Giá: ${m.priceRangeVnd} | Tin cậy: $trustPct% | Lưu ý: ${m.helpfulWarningVi}\n"
+                    "${idx + 1}. ${m.name} (${distInt}m, mở ${m.openingHoursLabel}, ít đông: ${m.offPeakVi}) | Món: ${m.signatureDishVi} | Giá: ${m.priceRangeVnd} | Nguồn: $sourceTag | Lưu ý: ${m.helpfulWarningVi}\n"
                 } else {
-                    "${idx + 1}. ${m.name} (${distInt}m, open ${m.openingHoursLabel}, off-peak: ${m.offPeakEn}) | Dish: ${m.signatureDishEn} | Price: ${m.priceRangeVnd} | Trust: $trustPct% | Tip: ${m.helpfulWarningEn}\n"
+                    "${idx + 1}. ${m.name} (${distInt}m, open ${m.openingHoursLabel}, off-peak: ${m.offPeakEn}) | Dish: ${m.signatureDishEn} | Price: ${m.priceRangeVnd} | Source: $sourceTag | Tip: ${m.helpfulWarningEn}\n"
                 }
                 // Enforce strict < 500 token budget (~1,650 chars ceiling)
                 if (sb.length + line.length > MAX_CONTEXT_CHARS) break

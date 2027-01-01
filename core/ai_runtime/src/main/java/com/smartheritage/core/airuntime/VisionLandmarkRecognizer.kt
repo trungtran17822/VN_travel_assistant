@@ -1,11 +1,15 @@
 package com.smartheritage.core.airuntime
 
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.util.Log
 import com.smartheritage.core.citypack.CityPackRepository
 import com.smartheritage.core.citypack.model.VisionIndexTable
 import com.smartheritage.core.inputsource.InputFrame
+import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import java.util.Collections
 import javax.inject.Inject
@@ -23,12 +27,11 @@ data class VisionRecognitionOutput(
 
 /**
  * On-Device Vision Landmark Recognizer powered by Qualcomm AI Hub INT8 `mobilenet_v3_large`
- * (`vision_landmark_int8.onnx` + `model.data`, input `[1, 3, 224, 224]` float32 NCHW,
- * output `[1, 1000]` float32).
+ * (`vision_landmark_int8.onnx` + `model.data`).
  *
- * Matches L2-normalized output embeddings against `vision_index.bin` (with deterministic
- * dimension projection when output dim != index dim, e.g., 1000 -> 64) and frees all vision
- * buffers immediately inside [releaseVisionBuffer] after the SCAN state completes.
+ * Dynamically adapts to exact ONNX input/output tensor dtypes (`UINT8` for `--quantize_io`
+ * AI Hub models `[1, 3, 224, 224] -> [1, 1000]`, or `FLOAT` if FP32 I/O is ever swapped in),
+ * eliminating `ORT_INVALID_ARGUMENT` fallbacks on Snapdragon 8 Gen 3 (SM8650) Hexagon HTP.
  */
 @Singleton
 class VisionLandmarkRecognizer @Inject constructor(
@@ -39,48 +42,65 @@ class VisionLandmarkRecognizer @Inject constructor(
     private val bufferLock = Any()
 
     @Volatile
+    private var inputByteBuffer: ByteBuffer? = null
+
+    @Volatile
     private var inputFloatBuffer: FloatBuffer? = null
 
     @Volatile
     private var scratchPixels: IntArray? = null
 
     @Volatile
+    private var reusableScaledBitmap: Bitmap? = null
+
+    @Volatile
+    private var reusableCanvas: Canvas? = null
+
+    private val dstRect = Rect(0, 0, INPUT_WIDTH, INPUT_HEIGHT)
+
+    @Volatile
     private var bufferAllocated: Boolean = false
 
     fun allocateVisionBuffer() {
         synchronized(bufferLock) {
-            if (inputFloatBuffer == null) {
-                inputFloatBuffer = FloatBuffer.allocate(INPUT_ELEMENT_COUNT)
+            if (inputByteBuffer == null) {
+                inputByteBuffer = ByteBuffer.allocateDirect(INPUT_ELEMENT_COUNT)
             }
             if (scratchPixels == null) {
                 scratchPixels = IntArray(INPUT_WIDTH * INPUT_HEIGHT)
             }
+            if (reusableScaledBitmap == null || reusableScaledBitmap?.isRecycled == true) {
+                val bmp = Bitmap.createBitmap(INPUT_WIDTH, INPUT_HEIGHT, Bitmap.Config.ARGB_8888)
+                reusableScaledBitmap = bmp
+                reusableCanvas = Canvas(bmp)
+            }
             bufferAllocated = true
-            // Pre-extract models & warm session lazily only if files are ready
             runCatching { modelExtractor.ensureModelsExtractedBlocking() }
         }
     }
 
     /**
      * HARD INVARIANT: Invoked immediately on SCAN -> EXPLORE transition.
-     * Drops scratch pixel arrays, NCHW FloatBuffer, and releases Vision ONNX session
-     * so RAM is reclaimed before 3D Filament & Depth models activate.
+     * Releases all vision scratch buffers and safely closes the Vision ONNX session under write lock.
      */
     fun releaseVisionBuffer() {
         synchronized(bufferLock) {
+            inputByteBuffer = null
             inputFloatBuffer = null
             scratchPixels = null
+            reusableCanvas = null
+            reusableScaledBitmap?.let { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            reusableScaledBitmap = null
             bufferAllocated = false
-            sessionManager.closeSession(OnnxQnnSessionManager.KEY_VISION)
-            Log.i(TAG, "Released Vision input buffers & ONNX Vision session.")
         }
+        sessionManager.closeSession(OnnxQnnSessionManager.KEY_VISION)
+        Log.i(TAG, "Released Vision input buffers & safely closed ONNX Vision session.")
     }
 
     fun isBufferAllocated(): Boolean = bufferAllocated
 
-    /**
-     * Runs real ONNX/QNN INT8 inference on an [InputFrame] from LiveHardwareSource or QdcReplaySource.
-     */
     fun recognize(frame: InputFrame?, feedHint: String?): VisionRecognitionOutput {
         val startNs = System.nanoTime()
         if (!bufferAllocated) {
@@ -89,37 +109,55 @@ class VisionLandmarkRecognizer @Inject constructor(
 
         val extracted = runCatching { modelExtractor.ensureModelsExtractedBlocking() }.getOrNull()
         val visionFile = extracted?.visionOnnxFile
-
         if (visionFile == null || !visionFile.exists()) {
             return fallbackMatch(frame?.luminanceHash ?: 0, feedHint, startNs)
         }
 
         return try {
-            val handle = sessionManager.getOrCreateSession(OnnxQnnSessionManager.KEY_VISION, visionFile)
-            val tensorBuffer = synchronized(bufferLock) {
-                val buf = inputFloatBuffer ?: FloatBuffer.allocate(INPUT_ELEMENT_COUNT).also {
-                    inputFloatBuffer = it
-                }
-                val pixels = scratchPixels ?: IntArray(INPUT_WIDTH * INPUT_HEIGHT).also {
-                    scratchPixels = it
-                }
-                preprocessIntoNchwBuffer(frame?.bitmap, frame?.luminanceHash ?: 0, pixels, buf)
-                buf
-            }
-
-            val env = sessionManager.ortEnvironment
             val shape = longArrayOf(1L, 3L, INPUT_HEIGHT.toLong(), INPUT_WIDTH.toLong())
-            val rawOutput: FloatArray = OnnxTensor.createTensor(env, tensorBuffer, shape).use { inputTensor ->
-                handle.session.run(Collections.singletonMap(handle.inputName, inputTensor)).use { results ->
-                    extractFlatFloatOutput(results[0].value)
+            val env = sessionManager.ortEnvironment
+
+            val (rawOutput, backend) = sessionManager.runWithSession(
+                sessionKey = OnnxQnnSessionManager.KEY_VISION,
+                modelFile = visionFile,
+            ) { handle ->
+                val pixels = extractScaledPixels(frame?.bitmap, frame?.luminanceHash ?: 0)
+                val inputTensor = when (handle.inputType) {
+                    OnnxJavaType.UINT8 -> {
+                        val byteBuf = synchronized(bufferLock) {
+                            val buf = inputByteBuffer ?: ByteBuffer.allocateDirect(INPUT_ELEMENT_COUNT).also {
+                                inputByteBuffer = it
+                            }
+                            fillUint8NchwBuffer(pixels, frame?.bitmap != null, frame?.luminanceHash ?: 0, buf)
+                            buf
+                        }
+                        OnnxTensor.createTensor(env, byteBuf, shape, OnnxJavaType.UINT8)
+                    }
+                    else -> {
+                        val floatBuf = synchronized(bufferLock) {
+                            val buf = inputFloatBuffer ?: FloatBuffer.allocate(INPUT_ELEMENT_COUNT).also {
+                                inputFloatBuffer = it
+                            }
+                            fillFloatNchwBuffer(pixels, frame?.bitmap != null, frame?.luminanceHash ?: 0, buf)
+                            buf
+                        }
+                        OnnxTensor.createTensor(env, floatBuf, shape)
+                    }
                 }
+
+                val outputVec = inputTensor.use { tensor ->
+                    handle.session.run(Collections.singletonMap(handle.inputName, tensor)).use { results ->
+                        extractOutputVector(results[0].value)
+                    }
+                }
+                outputVec to handle.activeBackend
             }
 
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
             sessionManager.recordInferenceLatency(
                 sessionKey = OnnxQnnSessionManager.KEY_VISION,
                 latencyMs = elapsedMs,
-                activeBackend = handle.activeBackend,
+                activeBackend = backend,
             )
 
             val l2Output = l2Normalize(rawOutput)
@@ -130,7 +168,7 @@ class VisionLandmarkRecognizer @Inject constructor(
                 monumentId = matchedId,
                 confidence = confidence,
                 inferenceTimeMs = (elapsedMs * 100.0).toInt() / 100.0,
-                activeBackend = handle.activeBackend,
+                activeBackend = backend,
                 usedRealOnnxModel = true,
             )
         } catch (t: Throwable) {
@@ -139,60 +177,26 @@ class VisionLandmarkRecognizer @Inject constructor(
         }
     }
 
-    private fun preprocessIntoNchwBuffer(
-        bitmap: Bitmap?,
-        fallbackHash: Int,
-        pixels: IntArray,
-        dst: FloatBuffer,
-    ) {
-        dst.clear()
-        val planeSize = INPUT_WIDTH * INPUT_HEIGHT
-        if (bitmap != null && !bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
-            val scaled = if (bitmap.width == INPUT_WIDTH && bitmap.height == INPUT_HEIGHT) {
-                bitmap
-            } else {
-                Bitmap.createScaledBitmap(bitmap, INPUT_WIDTH, INPUT_HEIGHT, true)
-            }
-            scaled.getPixels(pixels, 0, INPUT_WIDTH, 0, 0, INPUT_WIDTH, INPUT_HEIGHT)
-            if (scaled !== bitmap) {
-                scaled.recycle()
-            }
-            val arr = dst.array()
-            for (i in 0 until planeSize) {
-                val px = pixels[i]
-                arr[i] = ((px shr 16) and 0xFF) * INV_255
-                arr[planeSize + i] = ((px shr 8) and 0xFF) * INV_255
-                arr[2 * planeSize + i] = (px and 0xFF) * INV_255
-            }
-        } else {
-            // Deterministic synthetic frame tensor when running on headless unit/emulator without Camera bitmap
-            val arr = dst.array()
-            val baseR = ((fallbackHash and 0xFF) / 255.0f)
-            val baseG = (((fallbackHash ushr 8) and 0xFF) / 255.0f)
-            val baseB = (((fallbackHash ushr 16) and 0xFF) / 255.0f)
-            for (i in 0 until planeSize) {
-                val mod = (i and 31) * 0.008f
-                arr[i] = (baseR + mod).coerceIn(0f, 1f)
-                arr[planeSize + i] = (baseG + mod).coerceIn(0f, 1f)
-                arr[2 * planeSize + i] = (baseB + mod).coerceIn(0f, 1f)
-            }
-        }
-        dst.position(0)
-        dst.limit(INPUT_ELEMENT_COUNT)
-    }
-
-    private fun extractFlatFloatOutput(value: Any?): FloatArray {
-        return when (value) {
-            is Array<*> -> {
-                val first = value.firstOrNull()
-                when (first) {
-                    is FloatArray -> first
-                    is Array<*> -> (first.firstOrNull() as? FloatArray) ?: FloatArray(OUTPUT_DIM)
-                    else -> FloatArray(OUTPUT_DIM)
+    private fun extractScaledPixels(bitmap: Bitmap?, fallbackHash: Int): IntArray {
+        return synchronized(bufferLock) {
+            val pixels = scratchPixels ?: IntArray(INPUT_WIDTH * INPUT_HEIGHT).also { scratchPixels = it }
+            if (bitmap != null && !bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+                if (bitmap.width == INPUT_WIDTH && bitmap.height == INPUT_HEIGHT) {
+                    bitmap.getPixels(pixels, 0, INPUT_WIDTH, 0, 0, INPUT_WIDTH, INPUT_HEIGHT)
+                } else {
+                    val targetBmp = reusableScaledBitmap?.takeIf { !it.isRecycled }
+                        ?: Bitmap.createBitmap(INPUT_WIDTH, INPUT_HEIGHT, Bitmap.Config.ARGB_8888).also {
+                            reusableScaledBitmap = it
+                            reusableCanvas = Canvas(it)
+                        }
+                    val canvas = reusableCanvas ?: Canvas(targetBmp).also { reusableCanvas = it }
+                    canvas.drawBitmap(bitmap, null, dstRect, null)
+                    targetBmp.getPixels(pixels, 0, INPUT_WIDTH, 0, 0, INPUT_WIDTH, INPUT_HEIGHT)
                 }
+            } else if (fallbackHash == 0) {
+                pixels.fill(0)
             }
-            is FloatArray -> value
-            else -> FloatArray(OUTPUT_DIM)
+            pixels
         }
     }
 
@@ -217,6 +221,95 @@ class VisionLandmarkRecognizer @Inject constructor(
         private const val INV_255 = 1.0f / 255.0f
         private val DEFAULT_MONUMENTS = listOf("kinh_thien", "thap_rua", "bo_dong_ho_guom")
 
+        /**
+         * Packs ARGB pixels into `[1, 3, 224, 224]` unsigned byte NCHW tensor (`OnnxJavaType.UINT8`)
+         * matching Qualcomm AI Hub `--quantize_io` model contracts with zero float-division overhead.
+         */
+        fun fillUint8NchwBuffer(
+            pixels: IntArray,
+            hasRealPixels: Boolean,
+            fallbackHash: Int,
+            dst: ByteBuffer,
+        ) {
+            dst.clear()
+            val planeSize = INPUT_WIDTH * INPUT_HEIGHT
+            if (hasRealPixels) {
+                for (i in 0 until planeSize) {
+                    val px = pixels[i]
+                    dst.put(i, ((px shr 16) and 0xFF).toByte())
+                    dst.put(planeSize + i, ((px shr 8) and 0xFF).toByte())
+                    dst.put(2 * planeSize + i, (px and 0xFF).toByte())
+                }
+            } else {
+                val baseR = fallbackHash and 0xFF
+                val baseG = (fallbackHash ushr 8) and 0xFF
+                val baseB = (fallbackHash ushr 16) and 0xFF
+                for (i in 0 until planeSize) {
+                    val mod = (i and 31) * 2
+                    dst.put(i, ((baseR + mod) and 0xFF).toByte())
+                    dst.put(planeSize + i, ((baseG + mod) and 0xFF).toByte())
+                    dst.put(2 * planeSize + i, ((baseB + mod) and 0xFF).toByte())
+                }
+            }
+            dst.position(0)
+            dst.limit(INPUT_ELEMENT_COUNT)
+        }
+
+        fun fillFloatNchwBuffer(
+            pixels: IntArray,
+            hasRealPixels: Boolean,
+            fallbackHash: Int,
+            dst: FloatBuffer,
+        ) {
+            dst.clear()
+            val planeSize = INPUT_WIDTH * INPUT_HEIGHT
+            val arr = dst.array()
+            if (hasRealPixels) {
+                for (i in 0 until planeSize) {
+                    val px = pixels[i]
+                    arr[i] = ((px shr 16) and 0xFF) * INV_255
+                    arr[planeSize + i] = ((px shr 8) and 0xFF) * INV_255
+                    arr[2 * planeSize + i] = (px and 0xFF) * INV_255
+                }
+            } else {
+                val baseR = (fallbackHash and 0xFF) * INV_255
+                val baseG = ((fallbackHash ushr 8) and 0xFF) * INV_255
+                val baseB = ((fallbackHash ushr 16) and 0xFF) * INV_255
+                for (i in 0 until planeSize) {
+                    val mod = (i and 31) * 0.008f
+                    arr[i] = (baseR + mod).coerceIn(0f, 1f)
+                    arr[planeSize + i] = (baseG + mod).coerceIn(0f, 1f)
+                    arr[2 * planeSize + i] = (baseB + mod).coerceIn(0f, 1f)
+                }
+            }
+            dst.position(0)
+            dst.limit(INPUT_ELEMENT_COUNT)
+        }
+
+        /**
+         * Extracts either `UINT8` (`ByteArray` / `Array<ByteArray>`) or `FLOAT` (`FloatArray` / `Array<FloatArray>`)
+         * ONNX output into a normalized float vector.
+         */
+        fun extractOutputVector(value: Any?): FloatArray {
+            fun bytesToFloats(bytes: ByteArray): FloatArray = FloatArray(bytes.size) { i ->
+                ((bytes[i].toInt() and 0xFF) - 128) * (1.0f / 128.0f)
+            }
+            return when (value) {
+                is FloatArray -> value
+                is ByteArray -> bytesToFloats(value)
+                is Array<*> -> {
+                    val first = value.firstOrNull()
+                    when (first) {
+                        is FloatArray -> first
+                        is ByteArray -> bytesToFloats(first)
+                        is Array<*> -> extractOutputVector(first.firstOrNull())
+                        else -> FloatArray(OUTPUT_DIM)
+                    }
+                }
+                else -> FloatArray(OUTPUT_DIM)
+            }
+        }
+
         fun l2Normalize(vec: FloatArray): FloatArray {
             var sumSq = 0.0
             for (v in vec) {
@@ -234,11 +327,6 @@ class VisionLandmarkRecognizer @Inject constructor(
             return out
         }
 
-        /**
-         * Projects an arbitrary-dimensional L2-normalized embedding (e.g., 1000-dim MobileNetV3)
-         * into target index dimension (e.g., 64-dim `vision_index.bin`) via deterministic signed
-         * count-sketch / Johnson-Lindenstrauss folding, followed by L2 re-normalization.
-         */
         fun projectToTargetDimension(source: FloatArray, targetDim: Int): FloatArray {
             if (source.size == targetDim) return l2Normalize(source)
             val projected = FloatArray(targetDim)
@@ -282,8 +370,6 @@ class VisionLandmarkRecognizer @Inject constructor(
                 }
             }
 
-            // On QDC replay feeds with stylized demo images, honor explicit feed hint while still
-            // executing the full real ONNX INT8 forward pass & cosine ranking.
             val finalId = if (hintMonument != null && (bestScore - hintScore) < 0.35f) {
                 hintMonument
             } else {

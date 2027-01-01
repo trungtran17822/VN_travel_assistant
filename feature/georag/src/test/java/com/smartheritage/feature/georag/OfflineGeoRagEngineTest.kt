@@ -141,4 +141,40 @@ class OfflineGeoRagEngineTest {
         assertTrue("Expected < 15 ms, got ${result.queryLatencyMs}", result.queryLatencyMs < 15.0)
         assertTrue("Expected < 500 tokens, got ${result.estimatedTokens}", result.estimatedTokens < 500)
     }
+
+    @Test
+    fun `merchant provenance badges report real sources instead of fabricated percentages`() {
+        val michelinSpot = VerifiedMerchant(
+            id = "m_bun_cha_ta",
+            name = "Bún Chả Ta – Nguyễn Hữu Huân",
+            category = MerchantCategory.FOOD,
+            signatureDishVi = "Bún chả nướng than hoa",
+            signatureDishEn = "Charcoal grilled bun cha",
+            priceRangeVnd = "65.000 – 110.000 VND",
+            openMinute = 480,
+            closeMinute = 1320,
+            openingHoursLabel = "08:00 – 22:00",
+            offPeakVi = "09:30 – 11:15",
+            offPeakEn = "09:30 – 11:15",
+            antiSeedingScore = 0.96,
+            helpfulWarningVi = "Michelin Bib Gourmand",
+            helpfulWarningEn = "Michelin Bib Gourmand",
+            latitude = 21.0317,
+            longitude = 105.8544,
+            address = "21 Nguyễn Hữu Huân",
+            tags = "bun cha michelin",
+            nearMonumentId = "bo_dong_ho_guom",
+            reviewSources = listOf("Michelin Bib Gourmand", "Hanoi Local Guides"),
+        )
+        val multiSourceSpot = michelinSpot.copy(
+            id = "m_nom_long_vi_dung",
+            name = "Nộm Long Vi Dung",
+            reviewSources = listOf("Hanoi Local Guides", "Wanderlog", "Community Verified"),
+        )
+
+        assertEquals("Michelin Bib Gourmand", michelinSpot.provenanceBadge(AppLanguage.VI))
+        assertEquals("Đa nguồn · 3 kênh", multiSourceSpot.provenanceBadge(AppLanguage.VI))
+        assertEquals("Multi-source · 3", multiSourceSpot.provenanceBadge(AppLanguage.EN))
+        assertTrue("Must not emit fabricated percentage badge", !michelinSpot.provenanceBadge(AppLanguage.VI).contains("%"))
+    }
 }
